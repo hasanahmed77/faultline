@@ -230,3 +230,15 @@ someone else owns. Text written directly in the code is a `&str`.
 Every program ends with a number: 0 for success, anything else for failure. CI uses it to decide between a
 green tick and a red cross. Error messages go to a separate stream, **stderr**, so that they don't get mixed
 into output that another program is reading.
+
+## FL-107: finding a bug from its recording
+
+No new Rust here. The idea is a way of debugging:
+
+1. **Find a rule that's broken.** "The count must equal the answers received" is better than "it seems off".
+   A rule that must always hold is called an **invariant**.
+2. **Make the failure small.** Fewer events means fewer places to look.
+3. **List your guesses, and let the evidence rule them out.** Don't change code to see what happens.
+4. **Ask why the tests missed it,** and fix that as well as the bug.
+
+The full story is in [bug drill 1](drills/01-late-answers.md).

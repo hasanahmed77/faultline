@@ -4,8 +4,10 @@ use std::time::Duration;
 
 use faultline_sim::network::NetworkConfig;
 use faultline_sim::node::{Action, Event, Node, NodeId};
-use faultline_sim::ping_pong::PingPong;
+use faultline_sim::ping_pong::{Message, PingPong};
+use faultline_sim::rng::Rng;
 use faultline_sim::simulation::Simulation;
+use faultline_sim::trace::Record;
 
 const A: NodeId = NodeId(0);
 const B: NodeId = NodeId(1);
@@ -73,6 +75,42 @@ fn running_until_a_moment_includes_events_due_at_that_moment() {
     simulation.run_until(Duration::from_secs(1));
 
     assert_eq!(simulation.node(A).pings_sent(), 2);
+}
+
+/// Found by bug drill 1. Answers slower than the ping interval were ignored, which no test noticed,
+/// because every network in them was fast. See `docs/drills/01-late-answers.md`.
+#[test]
+fn every_answer_that_arrives_is_counted_however_slow_the_network() {
+    for seed in 0..200 {
+        let mut choices = Rng::new(seed);
+        let config = NetworkConfig {
+            min_delay: Duration::ZERO,
+            max_delay: Duration::from_millis(choices.below(3_000)),
+            loss_percent: choices.below(50),
+        };
+        let nodes = vec![PingPong::new(B), PingPong::new(A)];
+        let mut simulation = Simulation::new(seed, config.clone(), nodes);
+        simulation.run_until(Duration::from_secs(10));
+
+        for id in [A, B] {
+            let arrived = simulation
+                .trace()
+                .iter()
+                .filter(|entry| match &entry.record {
+                    Record::Handled {
+                        node,
+                        event: Event::Received { message, .. },
+                    } => *node == id && matches!(message, Message::Pong(_)),
+                    _ => false,
+                })
+                .count() as u64;
+            let counted = simulation.node(id).pongs_received();
+            assert_eq!(
+                counted, arrived,
+                "seed {seed}: {id} counted {counted} of {arrived} answers, with {config:?}"
+            );
+        }
+    }
 }
 
 /// Sends the numbers 0 to 19 at once when it starts, and remembers what it receives and from whom.
