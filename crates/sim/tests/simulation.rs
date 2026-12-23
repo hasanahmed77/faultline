@@ -163,3 +163,63 @@ fn the_same_seed_loses_and_reorders_the_same_messages() {
     }
     assert_ne!(burst(1, 30), burst(2, 30));
 }
+
+/// Sets its alarm as told when it starts, and counts how often it goes off.
+struct Sleeper {
+    on_start: Vec<Action<()>>,
+    woken: u32,
+}
+
+impl Node for Sleeper {
+    type Message = ();
+
+    fn handle(&mut self, event: Event<()>) -> Vec<Action<()>> {
+        match event {
+            Event::Started => self.on_start.clone(),
+            _ => {
+                self.woken += 1;
+                vec![]
+            }
+        }
+    }
+}
+
+/// Returns when a node was woken, given the alarms it sets as it starts.
+fn wake_times(seed: u64, on_start: Vec<Action<()>>) -> Vec<Duration> {
+    let nodes = vec![Sleeper { on_start, woken: 0 }];
+    let mut simulation = Simulation::new(seed, config(0), nodes);
+    let mut times = vec![];
+    while simulation.step_until(Duration::from_secs(60)) {
+        if simulation.node(A).woken as usize > times.len() {
+            times.push(simulation.now());
+        }
+    }
+    times
+}
+
+#[test]
+fn setting_an_alarm_again_replaces_it_whether_later_or_sooner() {
+    let (soon, late) = (Duration::from_secs(1), Duration::from_secs(5));
+
+    for last in [soon, late] {
+        let alarms = vec![
+            Action::WakeAfter(soon),
+            Action::WakeAfter(late),
+            Action::WakeAfter(last),
+        ];
+        assert_eq!(wake_times(1, alarms), vec![last]);
+    }
+}
+
+#[test]
+fn a_random_alarm_stays_in_its_range_and_depends_on_the_seed() {
+    let (min, max) = (Duration::from_secs(1), Duration::from_secs(2));
+    let wake = |seed| wake_times(seed, vec![Action::WakeBetween(min, max)]);
+
+    let times: Vec<Duration> = (0..100).flat_map(wake).collect();
+
+    assert_eq!(times.len(), 100);
+    assert!(times.iter().all(|time| (min..=max).contains(time)));
+    assert_ne!(wake(1), wake(2));
+    assert_eq!(wake(1), wake(1));
+}
