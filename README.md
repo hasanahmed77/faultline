@@ -6,7 +6,8 @@ Every server, network link, disk and clock runs inside one program, driven by on
 fails, the same seed replays exactly the same failure.
 
 > **Status: just started.** Simulated servers can talk over a network that delays, loses and blocks
-> messages. Recording and comparing whole runs comes next. There is no database yet.
+> messages. Every run is recorded, and the same
+> seed gives the same recording. A command-line tool comes next. There is no database yet.
 
 ## Run it
 

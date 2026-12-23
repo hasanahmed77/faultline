@@ -178,3 +178,28 @@ When a server pings and hears nothing, any of these could be true:
 **The server can't tell which.** This is the basic problem of distributed systems. Two servers can each think
 the other is dead while both are fine. Raft gets round it by never needing to know: it acts only when more
 than half of the servers agree.
+
+## FL-105: recording a run
+
+**`Display`** is the trait for "how to show this to a person", like writing your own `toString()`. `Debug` is
+the version for programmers, and the compiler writes it for us. In `println!`, `{}` uses `Display` and `{:?}`
+uses `Debug`.
+
+**`clone()`** makes a copy on purpose. A message goes to two places, the trace and the server, but it can have
+only one owner. So the trace gets a copy. Rust makes you write this out, which shows where copying happens.
+
+**A slice**, written `&[Entry]`, is a view of a list without owning it. `trace()` returns one, so callers can
+read the recording but can't change it.
+
+**`#[derive(PartialEq)]`** lets `==` compare two values by their contents. In JavaScript, `===` on two objects
+only asks whether they're the same object.
+
+**`matches!(value, pattern)`** is a quick yes or no: does this value have that shape?
+
+### The systems idea: two ways to check repeatability
+
+1. **Run each seed twice and compare.** This catches real randomness that has crept in.
+2. **Compare with a saved recording.** This also catches a code change that alters what old seeds do, or a
+   difference between a Mac and a Linux machine. It's the same idea as a snapshot test in Jest.
+
+The first can't replace the second: if both runs are wrong in the same way, they still match.
