@@ -10,15 +10,11 @@
 | FL-101 Seeded random numbers | 2 | 2 |
 | FL-102 Simulated clock and event queue | 5 | 3 |
 
-**Why only 8 points:** you're learning the language at the same time. If there's time left, start FL-103.
-
-**Main risk:** FL-102 meets ownership and the `Ord` trait together. If it passes 6 hours, split it.
-
-**Dates:** starts on the day FL-001 begins and lasts two weeks.
+**Main risk:** an ordering rule that looks fixed but isn't, which would quietly break every replay.
 
 ## Review
 
-_Filled in at the end: what was shown, and estimated against actual hours._
+_Filled in at the end: what was shown, and what was learned._
 
 ## Retrospective
 

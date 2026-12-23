@@ -1,6 +1,6 @@
 # FaultLine design
 
-Status: draft 1. Mustakim owns this document. Sections marked **Open** are theirs to decide.
+Status: draft 1. Claude drafts it, and Mustakim decides the product questions.
 
 ## Problem
 
