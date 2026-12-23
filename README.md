@@ -51,6 +51,7 @@ cargo test                         # every check
 | [docs/WORKFLOW.md](docs/WORKFLOW.md) | How a story goes from idea to merged |
 | [docs/LEARNING.md](docs/LEARNING.md) | Each Rust and systems idea, explained where it was first used |
 | [docs/sprints/](docs/sprints/) | One page per sprint |
+| [docs/drills/](docs/drills/) | Bugs planted on purpose, and how they were traced |
 | [crates/sim](crates/sim) | The simulator |
 | [crates/cli](crates/cli) | The `faultline` command |
 

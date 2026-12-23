@@ -17,8 +17,16 @@ small changes. FL-104 has to settle this (Q3 in the design).
 
 ## Review
 
-_Filled in at the end: what was shown, and what was learned._
+**Goal met, and milestone M1 is reached.** `faultline run --seed 48213` prints the same trace every time, lost
+messages included. A trace saved on a Mac also matches on Linux in CI.
+
+All five stories are done, 11 points. The [bug drill](../drills/01-late-answers.md) found a gap in the tests.
 
 ## Retrospective
 
-_Keep one thing, change one thing, try one thing._
+- **Keep:** planting bugs. It found three weak spots this sprint: messages with the wrong sender, rounded
+  times in the trace, and slow networks.
+- **Change:** many seeds aren't enough if the settings never change. Tests over many seeds should also vary
+  the delays, the loss and the timing of faults.
+- **Try:** for Raft, write down the rules that must always hold before writing the code, and check them after
+  every event.
