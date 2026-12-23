@@ -3,5 +3,12 @@
 version = 4
 
 [[package]]
+name = "faultline-cli"
+version = "0.1.0"
+dependencies = [
+ "faultline-sim",
+]
+
+[[package]]
 name = "faultline-sim"
 version = "0.1.0"
