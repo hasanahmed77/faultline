@@ -11,6 +11,4 @@ As a ..., I want ..., so that ...
 
 ## Tests
 
-## You'll learn
-
-## Explain back
+## New ideas to explain

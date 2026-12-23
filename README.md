@@ -13,8 +13,7 @@ fails, the same seed replays exactly the same failure.
 Needs Rust 1.93 or newer, with `rustfmt` and `clippy`.
 
 ```bash
-cargo test                 # everything that should pass today
-cargo test -- --ignored    # exercises for the current story, which fail until it's done
+cargo test
 ```
 
 ## Find your way around
@@ -23,8 +22,7 @@ cargo test -- --ignored    # exercises for the current story, which fail until i
 |---|---|
 | [docs/DESIGN.md](docs/DESIGN.md) | What we're building, why, and the open questions |
 | [docs/WORKFLOW.md](docs/WORKFLOW.md) | How a story goes from idea to merged |
-| [docs/LEARNING.md](docs/LEARNING.md) | Which Rust and systems ideas each story teaches |
-| [docs/lessons/](docs/lessons/) | One short lesson per story |
+| [docs/LEARNING.md](docs/LEARNING.md) | Each Rust and systems idea, explained where it was first used |
 | [docs/sprints/](docs/sprints/) | One page per sprint |
 | [crates/sim](crates/sim) | The simulator |
 

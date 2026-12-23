@@ -3,14 +3,12 @@ Closes #
 ## What and why
 
 ## How it works
-<!-- In your own words. What did you consider and reject? -->
+<!-- What was considered and rejected? -->
 
 ## Tests
-<!-- Which test did you design yourself, and what bug would it catch? -->
+<!-- What bug would each one catch? -->
 
-## Where I'm least sure
-<!-- Point the reviewer here first. -->
+## Review findings
+<!-- What the separate review pass found, and what was done about it. -->
 
-- [ ] I read my own diff
-- [ ] Explain-back note written
-- [ ] Estimated hours: __ / actual hours: __
+- [ ] New ideas added to docs/LEARNING.md
