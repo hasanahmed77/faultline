@@ -35,7 +35,8 @@ it wants, such as "send this" or "wake me in 50 ms". The simulator decides what 
 why a run can be repeated.
 
 Things that would break repeatability, and are banned inside a simulation: the system clock, operating
-system randomness, threads, and looping over a `HashMap`, whose order changes between runs.
+system randomness, threads, and looping over a `HashMap`, whose order changes between runs. `clippy.toml`
+turns the common ways of using a clock, threads or a `HashMap` into errors.
 
 ## Milestones
 
@@ -69,6 +70,10 @@ instead.
 **The event queue is a `BTreeMap`, not a `BinaryHeap` (FL-102).** A heap doesn't keep ties in order and
 hands out the largest item first, so it needs custom comparison code. The sorted map needs none. If
 profiling ever shows the queue is slow, this can change without affecting its users.
+
+**A node returns a list of actions, and never performs them (FL-103).** The alternative was to hand each
+node a network object to call. Returning actions keeps nodes free of outside parts, and tests can compare
+the list directly instead of using mocks.
 
 ## Open
 

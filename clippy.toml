@@ -1,0 +1,11 @@
+# Each of these would make two runs of the same seed differ.
+disallowed-methods = [
+    { path = "std::time::Instant::now", reason = "use the simulated clock" },
+    { path = "std::time::SystemTime::now", reason = "use the simulated clock" },
+    { path = "std::thread::spawn", reason = "threads run in an unpredictable order" },
+    { path = "std::thread::sleep", reason = "use Action::WakeAfter" },
+]
+disallowed-types = [
+    { path = "std::collections::HashMap", reason = "its order changes between runs; use BTreeMap" },
+    { path = "std::collections::HashSet", reason = "its order changes between runs; use BTreeSet" },
+]
