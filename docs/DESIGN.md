@@ -75,7 +75,15 @@ profiling ever shows the queue is slow, this can change without affecting its us
 node a network object to call. Returning actions keeps nodes free of outside parts, and tests can compare
 the list directly instead of using mocks.
 
+**The network has its own random generator, made from the run's seed (FL-104).** With one shared generator, a
+node that used one extra random number would change every later message loss, and old failing seeds would
+stop showing their bugs. The network also draws the same two numbers for every message, lost or not, so
+changing the loss percentage doesn't change the delays.
+
+**Cutting a link stops new messages, and those already on their way still arrive (FL-104).** Real networks can
+do either. This is the simpler choice, and loss covers the other case.
+
 ## Open
 
-- **Q3.** Should every node share one random generator, or have its own? What happens to old seeds when
-  a node starts using more random numbers? (FL-104)
+- **Q4.** How does a node ask for random numbers, which Raft needs for its election timeouts, without
+  breaking the key rule? (M2)

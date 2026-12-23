@@ -144,3 +144,37 @@ A reducer is even closer: state and an event go in, and the next step comes out.
 This is what makes replays possible, because the server has no other way to reach the outside world. It also
 makes tests simple: give it an event, and compare the list that comes back. The same server code could later
 run on a real network, with something else carrying out the actions.
+
+## FL-104: an unreliable network
+
+**References:** `&` lends a value without giving it away. `simulation.node(id)` returns `&N`, so you can look
+at a server while the simulation still owns it. `network_mut()` returns `&mut Network`, which lets you change
+the network in place. The `_mut` ending is a naming habit that warns you about this. In JavaScript, every
+object is passed around by reference, and anyone holding it can change it.
+
+**`BTreeSet`** is a `Set` that keeps its values sorted. It holds the links that are cut.
+
+**Trait bounds:** `Simulation<N: Node>` works with any type that is a `Node`, like `<N extends Node>` in
+TypeScript. That's why the same simulation can run `PingPong` today and Raft later.
+
+**Iterators** are chains such as `.map(...).filter(...).collect()`, much like array methods in JavaScript.
+They're lazy: nothing happens until something at the end, such as `collect` or `count`, asks for results.
+
+**`let ... else`** unpacks a value or leaves the function. It's a guard clause, like
+`if (!item) return;`.
+
+**`expect("...")`** means "this must have worked; if not, stop with this message". We use it only where a
+failure would be a mistake in our own code.
+
+### The systems idea: silence tells you nothing
+
+When a server pings and hears nothing, any of these could be true:
+
+- the ping was lost;
+- the other server is down;
+- the answer was lost on the way back;
+- everything works, and the answer is just slow.
+
+**The server can't tell which.** This is the basic problem of distributed systems. Two servers can each think
+the other is dead while both are fine. Raft gets round it by never needing to know: it acts only when more
+than half of the servers agree.
