@@ -108,3 +108,39 @@ hour costs nothing, so a laptop can test days of server time in moments.
 
 Two events can be due at the same instant. The order between them has to be fixed, or one seed could give
 two different runs. Ours go in the order they were scheduled.
+
+## FL-103: servers
+
+**`enum`** is a value that is exactly one of several kinds, and each kind can carry its own data. Our `Event`
+is either `Started`, `Received { from, message }` or `Woke`. In TypeScript, it's a union such as
+`{ type: "woke" } | { type: "received", from, message }`. `Option` from FL-102 is just an enum too.
+
+**`match`** picks what to do for each kind, like `switch`. The difference is that you must cover every kind.
+When we tried adding a `Crashed` event, the project refused to build until `match` handled it. In a large
+project, the compiler hands you the list of places to update.
+
+**Defining a trait:** `Node` says "anything that can `handle` an event is a server". `PingPong` is the first,
+and Raft will be another. The simulator won't need to know which one it's running. **`impl Node for PingPong`**
+is like `class PingPong implements Node`.
+
+**An associated type**, `type Message`, lets each kind of node choose its own messages.
+
+**A newtype:** `NodeId(u32)` wraps a plain number in its own type, so a server's id can't be mixed up with
+some other number. It costs nothing when the program runs.
+
+**`vec![...]`** builds a `Vec` with starting values. The `!` marks a **macro**: code that writes code while
+compiling. `println!` and `assert!` are macros too.
+
+**`..`** in a pattern means "ignore the other fields".
+
+### The systems idea: ask, don't do
+
+A server never sends a message itself. It returns a list saying "please send this" and "please wake me in one
+second", and the simulator decides what really happens. The message might be late, or lost.
+
+React works in a similar way. A component returns a description of the page, and React updates the browser.
+A reducer is even closer: state and an event go in, and the next step comes out.
+
+This is what makes replays possible, because the server has no other way to reach the outside world. It also
+makes tests simple: give it an event, and compare the list that comes back. The same server code could later
+run on a real network, with something else carrying out the actions.
