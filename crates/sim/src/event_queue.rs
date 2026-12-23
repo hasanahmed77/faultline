@@ -32,6 +32,12 @@ impl<E> EventQueue<E> {
         self.now
     }
 
+    /// Returns when the next event is due, or `None` if nothing is waiting.
+    pub fn next_time(&self) -> Option<Duration> {
+        let ((time, _), _) = self.waiting.first_key_value()?;
+        Some(*time)
+    }
+
     /// Schedules `event` to happen `delay` from now.
     ///
     /// A delay can't be negative, so nothing can be scheduled in the past.
@@ -103,6 +109,19 @@ mod tests {
 
         queue.pop();
         assert_eq!(queue.now(), ms(3_600_000));
+    }
+
+    #[test]
+    fn looking_at_the_next_time_changes_nothing() {
+        let mut queue = EventQueue::new();
+        assert_eq!(queue.next_time(), None);
+
+        queue.schedule(ms(20), "later");
+        queue.schedule(ms(10), "sooner");
+
+        assert_eq!(queue.next_time(), Some(ms(10)));
+        assert_eq!(queue.now(), Duration::ZERO);
+        assert_eq!(queue.pop(), Some("sooner"));
     }
 
     #[test]

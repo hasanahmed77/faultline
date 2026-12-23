@@ -1,48 +1,42 @@
-//! Two servers talking over a perfect network, where every message takes 10 ms.
+//! Two servers talking over a network that loses messages, and is cut for a while.
 //!
 //! Run it with `cargo run --example ping_pong`.
 
 use std::time::Duration;
 
-use faultline_sim::event_queue::EventQueue;
-use faultline_sim::node::{Action, Event, Node, NodeId};
+use faultline_sim::network::NetworkConfig;
+use faultline_sim::node::NodeId;
 use faultline_sim::ping_pong::PingPong;
+use faultline_sim::simulation::Simulation;
 
-const NETWORK_DELAY: Duration = Duration::from_millis(10);
-const RUN_FOR: Duration = Duration::from_secs(3);
+const A: NodeId = NodeId(0);
+const B: NodeId = NodeId(1);
 
 fn main() {
-    let mut servers = [PingPong::new(NodeId(1)), PingPong::new(NodeId(0))];
-    let mut queue = EventQueue::new();
-    queue.schedule(Duration::ZERO, (NodeId(0), Event::Started));
-    queue.schedule(Duration::ZERO, (NodeId(1), Event::Started));
+    let config = NetworkConfig {
+        min_delay: Duration::from_millis(10),
+        max_delay: Duration::from_millis(200),
+        loss_percent: 20,
+    };
+    let nodes = vec![PingPong::new(B), PingPong::new(A)];
+    let mut simulation = Simulation::new(48213, config, nodes);
 
-    while let Some((id, event)) = queue.pop() {
-        if queue.now() >= RUN_FOR {
-            break;
-        }
-        println!(
-            "{:>4} ms  server {}: {event:?}",
-            queue.now().as_millis(),
-            id.0
-        );
+    println!("Server 0 pings server 1 every second. 20% of messages are lost.\n");
+    report(&mut simulation, "link working", 20);
+    simulation.network_mut().cut(A, B);
+    report(&mut simulation, "link cut", 40);
+    simulation.network_mut().restore(A, B);
+    report(&mut simulation, "link restored", 60);
+}
 
-        for action in servers[id.0 as usize].handle(event) {
-            match action {
-                Action::Send { to, message } => {
-                    queue.schedule(NETWORK_DELAY, (to, Event::Received { from: id, message }));
-                }
-                Action::WakeAfter(delay) => queue.schedule(delay, (id, Event::Woke)),
-            }
-        }
-    }
+/// Runs until just before `end_seconds`, and prints what server 0 sent and heard in that time.
+fn report(simulation: &mut Simulation<PingPong>, phase: &str, end_seconds: u64) {
+    let sent_before = simulation.node(A).pings_sent();
+    let answered_before = simulation.node(A).pongs_received();
 
-    println!();
-    for (id, server) in servers.iter().enumerate() {
-        println!(
-            "server {id}: {} pings sent, {} answered",
-            server.pings_sent(),
-            server.pongs_received()
-        );
-    }
+    simulation.run_until(Duration::from_secs(end_seconds) - Duration::from_millis(1));
+
+    let sent = simulation.node(A).pings_sent() - sent_before;
+    let answered = simulation.node(A).pongs_received() - answered_before;
+    println!("{phase:<14} {sent} pings sent, {answered:>2} answered");
 }
