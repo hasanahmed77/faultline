@@ -14,8 +14,14 @@
 
 ## Review
 
-_Filled in at the end: what was shown, and what was learned._
+**Goal met.** `cargo run --example event_order` schedules five events out of order, and they happen in time
+order. Two runs give identical output, and a test repeats this for 100 seeds with 1,000 events each.
+
+All three stories are done, 8 points. This doesn't predict later sprints: Raft will be much harder.
 
 ## Retrospective
 
-_Keep one thing, change one thing, try one thing._
+- **Keep:** planting bugs to test the tests. All three planted in the queue were caught.
+- **Change:** a test that compares two runs can't notice an order that is wrong in the same way both times.
+  Every rule also needs a test that states the expected answer.
+- **Try:** compare against a readable, recorded trace once FL-105 adds one.

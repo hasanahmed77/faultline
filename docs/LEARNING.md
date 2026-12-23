@@ -64,3 +64,47 @@ list that looks random. The same seed always gives the same list.
 The simulator will use that list to decide which messages get lost and which servers crash. So when seed
 48213 finds a bug, running 48213 again brings back the same bug. Without this, a rare failure might never be
 seen twice.
+
+## FL-102: the simulated clock and event queue
+
+**Ownership** is Rust's best-known idea. Every value has exactly one owner, and it is cleaned up when that
+owner goes away. This is how Rust manages without a garbage collector.
+
+When we call `queue.schedule(delay, event)`, the event **moves** into the queue. The caller can't use it
+any more, and the compiler refuses to build code that tries. `pop` moves it back out to whoever asked. In
+JavaScript, both sides would still hold the same object, and either could change it behind the other's back.
+
+Small, simple values such as numbers and `Duration` are copied instead of moved, so they stay usable.
+
+**`Option`** is how Rust says "maybe nothing". There is no `null` or `undefined`. `pop` returns
+`Option<E>`, which is either `Some(event)` or `None`, and you must deal with `None` before you can use the
+event. It's like TypeScript's `Event | undefined` in strict mode, except that it can't be bypassed by accident.
+
+**`?`** after an `Option` means "if this is `None`, stop here and return `None`". It's a relative of `?.` in
+JavaScript, but it leaves the whole function.
+
+**Generics:** `EventQueue<E>` works for any type of event, just like `Queue<E>` in TypeScript.
+
+**`while let Some(event) = queue.pop()`** keeps looping for as long as there is an event.
+
+**`BTreeMap`** is a map that keeps its keys sorted. Ours are pairs of time and id, compared by time first and
+then by id, so the first entry is always the next event.
+
+**A tuple**, such as `(time, id)`, is a small fixed group of values, like `[number, number]` in TypeScript.
+
+**`Vec`** is a growable list, like a JavaScript array in which every item has the same type.
+
+**A trait** is a set of abilities a type can have, much like an interface. `Default` is one: it means "this
+type has an obvious starting value".
+
+**A closure**, written `|x| x + 1`, is an arrow function: `x => x + 1`.
+
+**An example** is a small program in `examples/` that shows how to use the crate.
+
+### The systems idea: time that jumps
+
+The simulated clock doesn't tick. It jumps straight to the next event. If nothing happens for an hour, that
+hour costs nothing, so a laptop can test days of server time in moments.
+
+Two events can be due at the same instant. The order between them has to be fixed, or one seed could give
+two different runs. Ours go in the order they were scheduled.

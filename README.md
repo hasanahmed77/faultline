@@ -5,15 +5,16 @@ A replicated database in Rust, and a simulator that tries to make it lose data.
 Every server, network link, disk and clock runs inside one program, driven by one seed. When a run
 fails, the same seed replays exactly the same failure.
 
-> **Status: just started.** Sprint 1 is building the simulator's clock and random numbers. There is no
-> database yet.
+> **Status: just started.** The simulator has repeatable random numbers and a simulated clock. Fake
+> servers and a fake network come next. There is no database yet.
 
 ## Run it
 
 Needs Rust 1.93 or newer, with `rustfmt` and `clippy`.
 
 ```bash
-cargo test
+cargo test                         # run every check
+cargo run --example event_order    # watch events come out in time order
 ```
 
 ## Find your way around
