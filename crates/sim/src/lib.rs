@@ -1,3 +1,4 @@
 //! A deterministic simulator: the same seed always gives the same run.
 
+pub mod event_queue;
 pub mod rng;

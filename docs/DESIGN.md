@@ -55,9 +55,22 @@ Only the next two sprints are planned in detail. Later milestones change as we l
 TigerBeetle's simulator (also in a browser), FoundationDB's simulation testing, MadSim and Turmoil for
 Rust. We write our own simulator because understanding it is the point.
 
+## Decided
+
+**Simulated time is a `Duration` since the start of the run (FL-102).** It's Rust's standard type for a
+length of time, so units can't be mixed up. A plain counter was rejected because timeouts such as "50 ms"
+would have no meaning, and a bare number of milliseconds because nothing would stop someone passing seconds.
+
+**Events due at the same moment happen in the order they were scheduled (FL-102).** Without a fixed rule,
+two runs of one seed could differ. Choosing at random from the seed would also repeat, and could expose
+more bugs, but it makes traces harder to follow. The fake network can shuffle messages with random delays
+instead.
+
+**The event queue is a `BTreeMap`, not a `BinaryHeap` (FL-102).** A heap doesn't keep ties in order and
+hands out the largest item first, so it needs custom comparison code. The sorted map needs none. If
+profiling ever shows the queue is slow, this can change without affecting its users.
+
 ## Open
 
-- **Q1.** What is one unit of simulated time: a millisecond, a microsecond, or just a counter? (FL-102)
-- **Q2.** If two events are due at the same time, which goes first, and why must that be fixed? (FL-102)
 - **Q3.** Should every node share one random generator, or have its own? What happens to old seeds when
   a node starts using more random numbers? (FL-104)

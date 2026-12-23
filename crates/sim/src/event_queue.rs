@@ -1,0 +1,118 @@
+//! Simulated time, and the events waiting to happen in it.
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+/// Hands out events in time order, and moves the simulated clock as it does.
+///
+/// Time never passes by itself. It jumps straight to the next event, so an hour in which nothing
+/// happens costs nothing to simulate.
+///
+/// Events due at the same moment come out in the order they were scheduled.
+#[derive(Debug)]
+pub struct EventQueue<E> {
+    now: Duration,
+    next_id: u64,
+    // Sorted by time, then by id. The id counts up, so it settles ties the same way in every run.
+    waiting: BTreeMap<(Duration, u64), E>,
+}
+
+impl<E> EventQueue<E> {
+    /// Creates an empty queue with its clock at zero.
+    pub fn new() -> Self {
+        Self {
+            now: Duration::ZERO,
+            next_id: 0,
+            waiting: BTreeMap::new(),
+        }
+    }
+
+    /// Returns the simulated time since the start of the run.
+    pub fn now(&self) -> Duration {
+        self.now
+    }
+
+    /// Schedules `event` to happen `delay` from now.
+    ///
+    /// A delay can't be negative, so nothing can be scheduled in the past.
+    pub fn schedule(&mut self, delay: Duration, event: E) {
+        self.waiting.insert((self.now + delay, self.next_id), event);
+        self.next_id += 1;
+    }
+
+    /// Moves the clock to the next event and returns it, or returns `None` if nothing is waiting.
+    pub fn pop(&mut self) -> Option<E> {
+        let ((time, _), event) = self.waiting.pop_first()?;
+        self.now = time;
+        Some(event)
+    }
+}
+
+impl<E> Default for EventQueue<E> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const fn ms(millis: u64) -> Duration {
+        Duration::from_millis(millis)
+    }
+
+    #[test]
+    fn an_empty_queue_gives_nothing_and_time_stands_still() {
+        let mut queue = EventQueue::<&str>::new();
+
+        assert_eq!(queue.pop(), None);
+        assert_eq!(queue.now(), Duration::ZERO);
+    }
+
+    #[test]
+    fn the_earliest_event_comes_out_first() {
+        let mut queue = EventQueue::new();
+        queue.schedule(ms(30), "third");
+        queue.schedule(ms(10), "first");
+        queue.schedule(ms(20), "second");
+
+        assert_eq!(queue.pop(), Some("first"));
+        assert_eq!(queue.pop(), Some("second"));
+        assert_eq!(queue.pop(), Some("third"));
+        assert_eq!(queue.pop(), None);
+    }
+
+    #[test]
+    fn events_at_the_same_time_keep_the_order_they_were_scheduled_in() {
+        let mut queue = EventQueue::new();
+        for event in 0..100 {
+            queue.schedule(ms(5), event);
+        }
+
+        let order: Vec<i32> = std::iter::from_fn(|| queue.pop()).collect();
+
+        assert_eq!(order, (0..100).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn time_moves_only_when_an_event_is_taken() {
+        let mut queue = EventQueue::new();
+        queue.schedule(ms(3_600_000), "an hour later");
+        assert_eq!(queue.now(), Duration::ZERO);
+
+        queue.pop();
+        assert_eq!(queue.now(), ms(3_600_000));
+    }
+
+    #[test]
+    fn delays_count_from_the_current_time() {
+        let mut queue = EventQueue::new();
+        queue.schedule(ms(10), "ping");
+        queue.pop();
+        queue.schedule(ms(10), "pong");
+        queue.pop();
+
+        assert_eq!(queue.now(), ms(20));
+    }
+}
