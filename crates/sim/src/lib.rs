@@ -6,3 +6,4 @@ pub mod node;
 pub mod ping_pong;
 pub mod rng;
 pub mod simulation;
+pub mod trace;

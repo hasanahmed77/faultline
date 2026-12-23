@@ -23,10 +23,17 @@ fn main() {
 
     println!("Server 0 pings server 1 every second. 20% of messages are lost.\n");
     report(&mut simulation, "link working", 20);
-    simulation.network_mut().cut(A, B);
+    simulation.cut_link(A, B);
     report(&mut simulation, "link cut", 40);
-    simulation.network_mut().restore(A, B);
+    simulation.restore_link(A, B);
     report(&mut simulation, "link restored", 60);
+
+    println!("\nThe first 5 seconds, as recorded:\n");
+    for entry in simulation.trace() {
+        if entry.time < Duration::from_secs(5) {
+            println!("{entry}");
+        }
+    }
 }
 
 /// Runs until just before `end_seconds`, and prints what server 0 sent and heard in that time.

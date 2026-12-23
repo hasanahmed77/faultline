@@ -58,11 +58,11 @@ fn answers_stop_while_the_link_is_cut_and_resume_when_it_is_restored() {
     simulation.run_until(just_before(10));
     assert_eq!(pongs(&simulation), 10);
 
-    simulation.network_mut().cut(A, B);
+    simulation.cut_link(A, B);
     simulation.run_until(just_before(20));
     assert_eq!(pongs(&simulation), 10);
 
-    simulation.network_mut().restore(A, B);
+    simulation.restore_link(A, B);
     simulation.run_until(just_before(30));
     assert_eq!(pongs(&simulation), 20);
 }

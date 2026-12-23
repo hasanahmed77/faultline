@@ -3,9 +3,10 @@
 use std::time::Duration;
 
 use crate::event_queue::EventQueue;
-use crate::network::{Network, NetworkConfig};
+use crate::network::{Delivery, Network, NetworkConfig};
 use crate::node::{Action, Event, Node, NodeId};
 use crate::rng::Rng;
+use crate::trace::{Entry, Record};
 
 /// A group of nodes, the network between them, and everything that's about to happen.
 #[derive(Debug)]
@@ -13,6 +14,7 @@ pub struct Simulation<N: Node> {
     nodes: Vec<N>,
     network: Network,
     queue: EventQueue<(NodeId, Event<N::Message>)>,
+    trace: Vec<Entry<N::Message>>,
 }
 
 impl<N: Node> Simulation<N> {
@@ -34,14 +36,17 @@ impl<N: Node> Simulation<N> {
             nodes,
             network,
             queue,
+            trace: Vec::new(),
         }
     }
 
-    /// Runs every event due up to and including `end`, measured from the start of the run.
+    /// Runs every event due up to and including `end`, measured from the start of the run, and leaves
+    /// the clock there.
     pub fn run_until(&mut self, end: Duration) {
         while self.queue.next_time().is_some_and(|time| time <= end) {
             self.step();
         }
+        self.queue.advance_to(end);
     }
 
     /// Returns a node, to see what it knows.
@@ -53,19 +58,47 @@ impl<N: Node> Simulation<N> {
         &self.nodes[id.0 as usize]
     }
 
-    /// Returns the network, to cut and restore links.
-    pub fn network_mut(&mut self) -> &mut Network {
-        &mut self.network
+    /// Returns everything that has happened so far, in order.
+    pub fn trace(&self) -> &[Entry<N::Message>] {
+        &self.trace
+    }
+
+    /// Cuts the link between two nodes. See [`Network::cut`].
+    pub fn cut_link(&mut self, a: NodeId, b: NodeId) {
+        self.network.cut(a, b);
+        self.record(Record::LinkCut(a, b));
+    }
+
+    /// Restores the link between two nodes. See [`Network::restore`].
+    pub fn restore_link(&mut self, a: NodeId, b: NodeId) {
+        self.network.restore(a, b);
+        self.record(Record::LinkRestored(a, b));
+    }
+
+    fn record(&mut self, record: Record<N::Message>) {
+        let time = self.queue.now();
+        self.trace.push(Entry { time, record });
     }
 
     fn step(&mut self) {
         let Some((id, event)) = self.queue.pop() else {
             return;
         };
+        self.record(Record::Handled {
+            node: id,
+            event: event.clone(),
+        });
         for action in self.nodes[id.0 as usize].handle(event) {
             match action {
                 Action::Send { to, message } => {
-                    if let Some(delay) = self.network.send(id, to) {
+                    let delivery = self.network.send(id, to);
+                    self.record(Record::Sent {
+                        from: id,
+                        to,
+                        message: message.clone(),
+                        delivery,
+                    });
+                    if let Delivery::After(delay) = delivery {
                         let event = Event::Received { from: id, message };
                         self.queue.schedule(delay, (to, event));
                     }

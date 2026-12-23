@@ -17,6 +17,17 @@ pub struct NetworkConfig {
     pub loss_percent: u64,
 }
 
+/// What becomes of a message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Delivery {
+    /// It arrives after this long.
+    After(Duration),
+    /// It's lost by chance.
+    Lost,
+    /// It can't be sent, because the link is cut.
+    Blocked,
+}
+
 /// Decides what happens to each message.
 #[derive(Debug)]
 pub struct Network {
@@ -59,15 +70,20 @@ impl Network {
         self.cut_links.remove(&link(a, b));
     }
 
-    /// Returns how long a message takes to arrive, or `None` if it never does.
-    pub fn send(&mut self, from: NodeId, to: NodeId) -> Option<Duration> {
+    /// Decides what becomes of one message.
+    pub fn send(&mut self, from: NodeId, to: NodeId) -> Delivery {
         // Both numbers are drawn even when the message is lost or the link is cut. Then changing the
         // loss or cutting a link doesn't change what happens to the messages around it.
         let lost = self.rng.chance(self.config.loss_percent);
         let delay = self.random_delay();
 
-        let delivered = !lost && !self.cut_links.contains(&link(from, to));
-        delivered.then_some(delay)
+        if self.cut_links.contains(&link(from, to)) {
+            Delivery::Blocked
+        } else if lost {
+            Delivery::Lost
+        } else {
+            Delivery::After(delay)
+        }
     }
 
     fn random_delay(&mut self) -> Duration {
@@ -105,7 +121,10 @@ mod tests {
     fn without_loss_every_message_arrives_within_the_delay_range() {
         let mut network = network(0);
         let delays: Vec<Duration> = (0..1_000)
-            .map(|_| network.send(A, B).expect("nothing should be lost"))
+            .map(|_| match network.send(A, B) {
+                Delivery::After(delay) => delay,
+                other => panic!("nothing should be lost, but got {other:?}"),
+            })
             .collect();
 
         assert!(delays.iter().all(|delay| (MIN..=MAX).contains(delay)));
@@ -120,13 +139,15 @@ mod tests {
     fn with_total_loss_nothing_arrives() {
         let mut network = network(100);
 
-        assert!((0..1_000).all(|_| network.send(A, B).is_none()));
+        assert!((0..1_000).all(|_| network.send(A, B) == Delivery::Lost));
     }
 
     #[test]
     fn the_loss_percentage_is_respected() {
         let mut network = network(30);
-        let lost = (0..10_000).filter(|_| network.send(A, B).is_none()).count();
+        let lost = (0..10_000)
+            .filter(|_| network.send(A, B) == Delivery::Lost)
+            .count();
 
         assert!((2_700..=3_300).contains(&lost), "lost {lost} of 10,000");
     }
@@ -136,14 +157,14 @@ mod tests {
         let mut network = network(0);
 
         network.cut(B, A);
-        assert_eq!(network.send(A, B), None);
-        assert_eq!(network.send(B, A), None);
-        assert!(network.send(A, C).is_some());
-        assert!(network.send(C, B).is_some());
+        assert_eq!(network.send(A, B), Delivery::Blocked);
+        assert_eq!(network.send(B, A), Delivery::Blocked);
+        assert!(matches!(network.send(A, C), Delivery::After(_)));
+        assert!(matches!(network.send(C, B), Delivery::After(_)));
 
         network.restore(A, B);
-        assert!(network.send(A, B).is_some());
-        assert!(network.send(B, A).is_some());
+        assert!(matches!(network.send(A, B), Delivery::After(_)));
+        assert!(matches!(network.send(B, A), Delivery::After(_)));
     }
 
     #[test]
@@ -156,7 +177,7 @@ mod tests {
             let to = if i % 3 == 0 { C } else { B };
             let expected = healthy.send(A, to);
             let actual = faulty.send(A, to);
-            assert!(actual.is_none() || actual == expected);
+            assert!(!matches!(actual, Delivery::After(_)) || actual == expected);
         }
     }
 

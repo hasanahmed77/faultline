@@ -83,6 +83,13 @@ changing the loss percentage doesn't change the delays.
 **Cutting a link stops new messages, and those already on their way still arrive (FL-104).** Real networks can
 do either. This is the simpler choice, and loss covers the other case.
 
+**Every run is recorded in full (FL-105).** The trace holds each event, each message with what became of it,
+and each link that was cut or restored. Long runs will use a lot of memory this way. If that becomes a
+problem in M2, we can keep only the end of a trace and replay the seed for the rest.
+
+**One trace is saved in the repository (FL-105).** Running a seed twice can't show a difference between
+machines, or a code change that gives old seeds a new meaning. Comparing with a saved trace shows both.
+
 ## Open
 
 - **Q4.** How does a node ask for random numbers, which Raft needs for its election timeouts, without

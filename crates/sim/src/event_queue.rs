@@ -5,7 +5,7 @@ use std::time::Duration;
 
 /// Hands out events in time order, and moves the simulated clock as it does.
 ///
-/// Time never passes by itself. It jumps straight to the next event, so an hour in which nothing
+/// Time never passes by itself. It jumps from one event to the next, so an hour in which nothing
 /// happens costs nothing to simulate.
 ///
 /// Events due at the same moment come out in the order they were scheduled.
@@ -36,6 +36,19 @@ impl<E> EventQueue<E> {
     pub fn next_time(&self) -> Option<Duration> {
         let ((time, _), _) = self.waiting.first_key_value()?;
         Some(*time)
+    }
+
+    /// Moves the clock forward to `time`, or leaves it alone if it's already later.
+    ///
+    /// # Panics
+    ///
+    /// Panics if this would skip a waiting event.
+    pub fn advance_to(&mut self, time: Duration) {
+        assert!(
+            self.next_time().is_none_or(|next| next >= time),
+            "advancing the clock would skip an event"
+        );
+        self.now = self.now.max(time);
     }
 
     /// Schedules `event` to happen `delay` from now.
@@ -122,6 +135,25 @@ mod tests {
         assert_eq!(queue.next_time(), Some(ms(10)));
         assert_eq!(queue.now(), Duration::ZERO);
         assert_eq!(queue.pop(), Some("sooner"));
+    }
+
+    #[test]
+    fn the_clock_can_be_moved_forward_but_never_back() {
+        let mut queue = EventQueue::<&str>::new();
+
+        queue.advance_to(ms(10));
+        assert_eq!(queue.now(), ms(10));
+
+        queue.advance_to(ms(5));
+        assert_eq!(queue.now(), ms(10));
+    }
+
+    #[test]
+    #[should_panic(expected = "would skip an event")]
+    fn the_clock_cannot_be_moved_past_a_waiting_event() {
+        let mut queue = EventQueue::new();
+        queue.schedule(ms(10), "waiting");
+        queue.advance_to(ms(11));
     }
 
     #[test]
