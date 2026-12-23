@@ -1,0 +1,17 @@
+[package]
+name = "faultline-cli"
+description = "Runs FaultLine simulations from the command line"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "faultline"
+path = "src/main.rs"
+
+[dependencies]
+faultline-sim = { path = "../sim" }
+
+[lints]
+workspace = true

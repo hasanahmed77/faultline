@@ -203,3 +203,30 @@ only asks whether they're the same object.
    difference between a Mac and a Linux machine. It's the same idea as a snapshot test in Jest.
 
 The first can't replace the second: if both runs are wrong in the same way, they still match.
+
+## FL-106: the command-line tool
+
+**`Result`** is how Rust reports things that can go wrong. It's an enum: `Ok(value)` or `Err(problem)`. There is
+no `try`/`catch`, and no function can throw a surprise at you: if it can fail, its return type says so. The
+compiler warns you if you ignore a `Result`.
+
+**`?` on a `Result`** means "if this failed, stop here and return the error to my caller". It works as it did
+with `Option`. In JavaScript, errors travel upwards invisibly. Here, each place they can leave a function is
+marked with a `?`.
+
+**`Result` or panic?** Bad input from a person is expected, so it's a `Result` with a helpful message. A
+mistake in our own code, such as a backwards delay range, is a panic.
+
+**A binary and a library:** `crates/sim` is a library, for other code to use. `crates/cli` is a program, with
+a `main` function. It lists the simulator under `[dependencies]`, as you would in `package.json`.
+
+**`String` and `&str`:** a `String` owns its text and can grow. A `&str` is a borrowed view of text that
+someone else owns. Text written directly in the code is a `&str`.
+
+**`impl Write`** as a parameter means "anything you can write to": the terminal, a file, or a list in memory.
+
+### The systems idea: exit codes
+
+Every program ends with a number: 0 for success, anything else for failure. CI uses it to decide between a
+green tick and a red cross. Error messages go to a separate stream, **stderr**, so that they don't get mixed
+into output that another program is reading.
