@@ -15,8 +15,15 @@ many seeds, sizes and network conditions.
 
 ## Review
 
-_Filled in at the end: what was shown, and what was learned._
+**Goal met.** `faultline election` crashes the leader, shows another server winning the votes, and shows the old
+leader coming back as a follower. All three stories are done, 10 points.
+
+The rules in RAFT.md held in every run. With one vote forgotten on purpose, two leaders were elected in the same
+term, so the tests can see the disaster they are there to prevent.
 
 ## Retrospective
 
-_Keep one thing, change one thing, try one thing._
+- **Keep:** checking the rules after every event, and going by what servers really sent, not what they remember.
+- **Change:** a test aimed at one bug has to be tried against that bug. The one for "answers, then saves" missed
+  it at first.
+- **Try:** for copying data, write the check for lost data before the code that copies it.

@@ -11,6 +11,7 @@ name = "faultline"
 path = "src/main.rs"
 
 [dependencies]
+faultline-raft = { path = "../raft" }
 faultline-sim = { path = "../sim" }
 
 [lints]
