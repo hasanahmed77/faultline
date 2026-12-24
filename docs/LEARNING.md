@@ -307,3 +307,25 @@ No new Rust ideas. One systems idea:
 **Failure detection:** nobody is told that a server has crashed. The others only notice that it has gone quiet, so
 there is always a gap with no leader. A shorter wait makes the gap smaller, but a slow network then looks like a
 crash, and causes elections nobody needed. Every system that replaces failed servers makes this trade.
+
+## FL-301: copying changes
+
+**Comparing whole structs:** `#[derive(PartialOrd, Ord)]` lets `<` and `>=` work on a struct. Fields are compared in the
+order they're written. `Position` lists `term` before `index`, so a newer term always wins, and the index only
+matters in a tie. That is Raft's rule for whose log is more up to date, in one `>=`.
+
+**`map.entry(key).or_insert(value)`** gives you what's in the map, after adding `value` if there was nothing. In
+JavaScript it takes an `if (!map.has(key))` first. The tests use it to remember who led each term.
+
+**A folder of tests:** `tests/cluster/main.rs` is one test program made of several files, so they can share helpers.
+
+### The systems ideas
+
+**A replicated log:** servers don't copy the data itself. They copy the list of changes. The same list, applied in the
+same order, gives the same data everywhere.
+
+**Received isn't confirmed.** A change on one server can still vanish with it. It counts only once more than half the
+servers have it on disk. A change that never got that far may disappear, so a client must not be told "saved" yet.
+
+**A test needs to be able to fail.** The check for lost data came first, and was run against a leader that confirmed
+changes without copying them. Only then was it worth trusting.

@@ -6,7 +6,8 @@ Every server, network link, disk and clock runs inside one program, driven by on
 fails, the same seed replays exactly the same failure.
 
 > **Status: early.** The simulator works, and any run can be replayed from its seed. Servers can elect a
-> leader with Raft and replace it when it crashes or is cut off. They don't store any data yet.
+> leader with Raft, replace it when it crashes, and copy changes so that confirmed ones survive. Clients can't read
+> or write data yet.
 
 ## Run it
 
@@ -27,24 +28,24 @@ cargo run -- election --seed 48213
   1.506 s  server 3 is the LEADER of term 1
 
   3.506 s  server 3 CRASHED
-  4.553 s  server 4 asks for votes in term 2
-  4.569 s  server 0 votes for server 4 in term 2
-  4.575 s  server 1 votes for server 4 in term 2
-  4.593 s  server 2 votes for server 4 in term 2
-  4.607 s  server 4 is the LEADER of term 2
+  4.801 s  server 0 asks for votes in term 2
+  4.817 s  server 4 votes for server 0 in term 2
+  4.825 s  server 1 votes for server 0 in term 2
+  4.835 s  server 2 votes for server 0 in term 2
+  4.863 s  server 0 is the LEADER of term 2
 
-  6.607 s  server 3 restarted
-  6.652 s  server 3 joins term 2
+  6.863 s  server 3 restarted
+  7.084 s  server 3 joins term 2
 
 At the end:
-  server 0: follower, term 2
+  server 0: LEADER, term 2
   server 1: follower, term 2
   server 2: follower, term 2
   server 3: follower, term 2
-  server 4: LEADER, term 2
+  server 4: follower, term 2
 
-server 4 replaced server 3, and leads term 2.
-There was no leader for 1.100 s. A crashed leader can't say goodbye, so the others
+server 0 replaced server 3, and leads term 2.
+There was no leader for 1.357 s. A crashed leader can't say goodbye, so the others
 ask for votes 1 to 2 s after they last heard from it. Lost or split votes add more.
 
 To see this run again: faultline election --seed 48213 --loss 5 --servers 5

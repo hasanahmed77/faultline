@@ -1,137 +1,14 @@
-//! Runs whole clusters through good and bad times, checking the rules in `docs/RAFT.md`.
+//! Tests that a cluster elects one leader, and replaces it when it fails.
 
-use std::collections::BTreeMap;
 use std::time::Duration;
 
-use faultline_raft::{Message, Raft, Term, cluster};
+use faultline_raft::Raft;
 use faultline_sim::network::NetworkConfig;
 use faultline_sim::node::NodeId;
 use faultline_sim::rng::Rng;
-use faultline_sim::simulation::Simulation;
 use faultline_sim::trace::Record;
 
-/// A cluster whose rules are checked after every event.
-struct Checked {
-    seed: u64,
-    simulation: Simulation<Raft>,
-    /// Who has led each term, over the whole run.
-    leaders: BTreeMap<Term, NodeId>,
-    /// Who each server has voted for in each term, going by the messages it really sent. Unlike its
-    /// memory, this can't be lost in a crash.
-    votes: BTreeMap<(NodeId, Term), NodeId>,
-    /// How much of the trace has been read for votes.
-    trace_read: usize,
-    /// The term and vote of each server after the last event.
-    before: Vec<(Term, Option<NodeId>)>,
-}
-
-impl Checked {
-    fn new(seed: u64, size: u32, config: NetworkConfig) -> Self {
-        Self {
-            seed,
-            simulation: Simulation::new(seed, config, cluster(size)),
-            leaders: BTreeMap::new(),
-            votes: BTreeMap::new(),
-            trace_read: 0,
-            before: vec![(0, None); size as usize],
-        }
-    }
-
-    fn run_until(&mut self, end: Duration) {
-        while self.simulation.step_until(end) {
-            self.check_rules();
-        }
-    }
-
-    fn check_rules(&mut self) {
-        self.check_votes_sent();
-        let (seed, now) = (self.seed, self.simulation.now());
-        for (server, before) in self.simulation.nodes().iter().zip(&mut self.before) {
-            let (id, term, vote) = (server.id(), server.term(), server.voted_for());
-
-            if server.is_leader() {
-                let first = *self.leaders.entry(term).or_insert(id);
-                assert_eq!(
-                    first, id,
-                    "seed {seed}, {now:?}: two leaders in term {term}"
-                );
-            }
-
-            let (old_term, old_vote) = *before;
-            assert!(
-                term >= old_term,
-                "seed {seed}, {now:?}: {id} went from term {old_term} back to {term}"
-            );
-            assert!(
-                term > old_term || old_vote.is_none() || vote == old_vote,
-                "seed {seed}, {now:?}: {id} changed its vote in term {term}"
-            );
-            *before = (term, vote);
-        }
-    }
-
-    fn check_votes_sent(&mut self) {
-        let trace = self.simulation.trace();
-        for entry in &trace[self.trace_read..] {
-            let Record::Sent {
-                from, to, message, ..
-            } = &entry.record
-            else {
-                continue;
-            };
-            let (term, choice) = match *message {
-                // Asking for votes is a promise to vote for oneself.
-                Message::RequestVote { term } => (term, *from),
-                Message::Vote {
-                    term,
-                    granted: true,
-                } => (term, *to),
-                _ => continue,
-            };
-            let first = *self.votes.entry((*from, term)).or_insert(choice);
-            assert_eq!(
-                first, choice,
-                "seed {}, {:?}: {from} voted for two servers in term {term}",
-                self.seed, entry.time
-            );
-        }
-        self.trace_read = trace.len();
-    }
-
-    /// Returns the leader, if every server is in the same term and exactly one leads.
-    fn agreed_leader(&self) -> Option<NodeId> {
-        let nodes = self.simulation.nodes();
-        let mut leaders = nodes.iter().filter(|server| server.is_leader());
-        let leader = leaders.next()?;
-        let agreed =
-            leaders.next().is_none() && nodes.iter().all(|server| server.term() == leader.term());
-        agreed.then(|| leader.id())
-    }
-
-    /// Cuts or restores every link between one server and the rest.
-    fn set_isolated(&mut self, id: NodeId, isolated: bool) {
-        let others: Vec<NodeId> = self.simulation.nodes().iter().map(Raft::id).collect();
-        for other in others.into_iter().filter(|other| *other != id) {
-            if isolated {
-                self.simulation.cut_link(id, other);
-            } else {
-                self.simulation.restore_link(id, other);
-            }
-        }
-    }
-}
-
-fn seconds(seconds: u64) -> Duration {
-    Duration::from_secs(seconds)
-}
-
-fn healthy() -> NetworkConfig {
-    NetworkConfig {
-        min_delay: Duration::from_millis(1),
-        max_delay: Duration::from_millis(50),
-        loss_percent: 0,
-    }
-}
+use crate::checked::{Checked, healthy, seconds};
 
 #[test]
 fn a_healthy_cluster_elects_one_leader_and_keeps_it() {

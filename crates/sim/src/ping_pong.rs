@@ -45,6 +45,7 @@ impl PingPong {
 
 impl Node for PingPong {
     type Message = Message;
+    type Request = ();
     type Saved = ();
 
     fn handle(&mut self, event: Event<Message>) -> Vec<Action<Message>> {
@@ -73,6 +74,7 @@ impl Node for PingPong {
                 self.pongs_received += 1;
                 vec![]
             }
+            Event::Requested(()) => vec![],
         }
     }
 
