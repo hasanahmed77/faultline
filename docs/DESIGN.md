@@ -100,6 +100,12 @@ heartbeat. A server is either waiting for a leader or being one, so it never nee
 **Raft lives in its own crate and uses only the simulator's `Node` trait (FL-201).** If we ever run it on real
 machines, the trait should move to a small crate of its own.
 
+**A crash can come between any two actions of one step (FL-202).** Crashing only between steps would be simpler,
+but would hide the worst kind of bug: answering first and saving second.
+
+**A crashed node is rebuilt from its saved state alone (FL-202).** Each kind of node says how, by making a fresh
+copy of itself. The other choice, clearing fields one by one, makes it easy to forget one.
+
 ## Open
 
 None right now.

@@ -15,9 +15,19 @@ pub struct Simulation<N: Node> {
     network: Network,
     queue: EventQueue<Pending<N::Message>>,
     timer_rng: Rng,
-    /// How many times each node has set its alarm. Only the latest setting may go off.
-    alarms_set: Vec<u64>,
-    trace: Vec<Entry<N::Message>>,
+    machines: Vec<Machine<N::Saved>>,
+    trace: Vec<Entry<N::Message, N::Saved>>,
+}
+
+/// The computer that a node runs on.
+#[derive(Debug, Clone, Default)]
+struct Machine<S> {
+    disk: S,
+    is_down: bool,
+    /// How many times the alarm was set or cancelled. Only the latest setting may go off.
+    alarm_setting: u64,
+    /// If set, the machine crashes during its next event, after carrying out this many actions.
+    crash_after: Option<usize>,
 }
 
 /// Something waiting in the queue.
@@ -46,7 +56,7 @@ impl<N: Node> Simulation<N> {
         }
 
         Self {
-            alarms_set: vec![0; nodes.len()],
+            machines: vec![Machine::default(); nodes.len()],
             nodes,
             network,
             queue,
@@ -73,12 +83,12 @@ impl<N: Node> Simulation<N> {
                     return true;
                 }
                 Some(Pending::Alarm { node, setting })
-                    if setting == self.alarms_set[node.0 as usize] =>
+                    if setting == self.machines[node.0 as usize].alarm_setting =>
                 {
                     self.handle(node, Event::Woke);
                     return true;
                 }
-                // This alarm was replaced by a later one, so nothing happens.
+                // This alarm was replaced or cancelled, so nothing happens.
                 Some(Pending::Alarm { .. }) | None => {}
             }
         }
@@ -106,7 +116,7 @@ impl<N: Node> Simulation<N> {
     }
 
     /// Returns everything that has happened so far, in order.
-    pub fn trace(&self) -> &[Entry<N::Message>] {
+    pub fn trace(&self) -> &[Entry<N::Message, N::Saved>] {
         &self.trace
     }
 
@@ -122,43 +132,104 @@ impl<N: Node> Simulation<N> {
         self.record(Record::LinkRestored(a, b));
     }
 
-    fn record(&mut self, record: Record<N::Message>) {
+    /// Crashes a node. It loses everything it hasn't saved, and notices nothing until it restarts.
+    ///
+    /// Messages it has already sent still arrive. Does nothing if the node is already down.
+    pub fn crash(&mut self, id: NodeId) {
+        let machine = &mut self.machines[id.0 as usize];
+        if machine.is_down {
+            return;
+        }
+        machine.is_down = true;
+        machine.alarm_setting += 1;
+        machine.crash_after = None;
+
+        let node = &mut self.nodes[id.0 as usize];
+        *node = node.restart(machine.disk.clone());
+        self.record(Record::Crashed(id));
+    }
+
+    /// Makes a node crash while it handles its next event, after it has carried out `actions` of the
+    /// actions it asks for. If it asks for fewer, it crashes after the last one.
+    ///
+    /// This is how to find out whether a node does things in a safe order.
+    pub fn crash_during_next_event(&mut self, id: NodeId, actions: usize) {
+        self.machines[id.0 as usize].crash_after = Some(actions);
+    }
+
+    /// Starts a crashed node again, with what it had saved. If it's up, this only cancels a crash
+    /// planned with [`Simulation::crash_during_next_event`].
+    pub fn restart(&mut self, id: NodeId) {
+        let machine = &mut self.machines[id.0 as usize];
+        machine.crash_after = None;
+        if !machine.is_down {
+            return;
+        }
+        machine.is_down = false;
+        self.record(Record::Restarted(id));
+        let event = Event::Started;
+        self.queue
+            .schedule(Duration::ZERO, Pending::Event { node: id, event });
+    }
+
+    fn record(&mut self, record: Record<N::Message, N::Saved>) {
         let time = self.queue.now();
         self.trace.push(Entry { time, record });
     }
 
     fn handle(&mut self, id: NodeId, event: Event<N::Message>) {
+        if self.machines[id.0 as usize].is_down {
+            self.record(Record::Missed { node: id, event });
+            return;
+        }
         self.record(Record::Handled {
             node: id,
             event: event.clone(),
         });
-        for action in self.nodes[id.0 as usize].handle(event) {
-            match action {
-                Action::Send { to, message } => {
-                    let delivery = self.network.send(id, to);
-                    self.record(Record::Sent {
-                        from: id,
-                        to,
-                        message: message.clone(),
-                        delivery,
-                    });
-                    if let Delivery::After(delay) = delivery {
-                        let event = Event::Received { from: id, message };
-                        self.queue
-                            .schedule(delay, Pending::Event { node: to, event });
-                    }
+
+        let mut actions = self.nodes[id.0 as usize].handle(event);
+        let crash_after = self.machines[id.0 as usize].crash_after;
+        if let Some(limit) = crash_after {
+            actions.truncate(limit);
+        }
+        for action in actions {
+            self.carry_out(id, action);
+        }
+        if crash_after.is_some() {
+            self.crash(id);
+        }
+    }
+
+    fn carry_out(&mut self, id: NodeId, action: Action<N::Message, N::Saved>) {
+        match action {
+            Action::Save(saved) => {
+                self.machines[id.0 as usize].disk = saved.clone();
+                self.record(Record::Saved { node: id, saved });
+            }
+            Action::Send { to, message } => {
+                let delivery = self.network.send(id, to);
+                self.record(Record::Sent {
+                    from: id,
+                    to,
+                    message: message.clone(),
+                    delivery,
+                });
+                if let Delivery::After(delay) = delivery {
+                    let event = Event::Received { from: id, message };
+                    self.queue
+                        .schedule(delay, Pending::Event { node: to, event });
                 }
-                Action::WakeAfter(delay) => self.set_alarm(id, delay),
-                Action::WakeBetween(min, max) => {
-                    let delay = self.timer_rng.duration_between(min, max);
-                    self.set_alarm(id, delay);
-                }
+            }
+            Action::WakeAfter(delay) => self.set_alarm(id, delay),
+            Action::WakeBetween(min, max) => {
+                let delay = self.timer_rng.duration_between(min, max);
+                self.set_alarm(id, delay);
             }
         }
     }
 
     fn set_alarm(&mut self, node: NodeId, delay: Duration) {
-        let setting = &mut self.alarms_set[node.0 as usize];
+        let setting = &mut self.machines[node.0 as usize].alarm_setting;
         *setting += 1;
         let setting = *setting;
         self.queue.schedule(delay, Pending::Alarm { node, setting });

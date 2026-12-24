@@ -121,6 +121,7 @@ struct Burst {
 
 impl Node for Burst {
     type Message = u32;
+    type Saved = ();
 
     fn handle(&mut self, event: Event<u32>) -> Vec<Action<u32>> {
         match (event, self.send_to) {
@@ -133,6 +134,10 @@ impl Node for Burst {
             }
             _ => vec![],
         }
+    }
+
+    fn restart(&self, (): ()) -> Self {
+        unreachable!("this node never crashes")
     }
 }
 
@@ -172,6 +177,7 @@ struct Sleeper {
 
 impl Node for Sleeper {
     type Message = ();
+    type Saved = ();
 
     fn handle(&mut self, event: Event<()>) -> Vec<Action<()>> {
         match event {
@@ -181,6 +187,10 @@ impl Node for Sleeper {
                 vec![]
             }
         }
+    }
+
+    fn restart(&self, (): ()) -> Self {
+        unreachable!("this node never crashes")
     }
 }
 
@@ -222,4 +232,104 @@ fn a_random_alarm_stays_in_its_range_and_depends_on_the_seed() {
     assert!(times.iter().all(|time| (min..=max).contains(time)));
     assert_ne!(wake(1), wake(2));
     assert_eq!(wake(1), wake(1));
+}
+
+/// Counts up once a second, and saves the count each time before setting its next alarm.
+struct Counter(u32);
+
+impl Node for Counter {
+    type Message = ();
+    type Saved = u32;
+
+    fn handle(&mut self, event: Event<()>) -> Vec<Action<(), u32>> {
+        let wake = Action::WakeAfter(Duration::from_secs(1));
+        match event {
+            Event::Woke => {
+                self.0 += 1;
+                vec![Action::Save(self.0), wake]
+            }
+            _ => vec![wake],
+        }
+    }
+
+    fn restart(&self, saved: u32) -> Self {
+        Self(saved)
+    }
+}
+
+/// Returns a counter that has just counted to 3, half a second ago.
+fn counter() -> Simulation<Counter> {
+    let mut simulation = Simulation::new(1, config(0), vec![Counter(0)]);
+    simulation.run_until(Duration::from_millis(3_500));
+    assert_eq!(simulation.node(A).0, 3);
+    simulation
+}
+
+#[test]
+fn a_crashed_node_does_nothing_until_it_restarts_with_what_it_saved() {
+    let mut simulation = counter();
+
+    simulation.crash(A);
+    simulation.run_until(Duration::from_millis(10_200));
+    assert_eq!(simulation.node(A).0, 3);
+
+    // Its alarm starts afresh, so the next count is a full second after the restart.
+    simulation.restart(A);
+    simulation.run_until(Duration::from_millis(11_100));
+    assert_eq!(simulation.node(A).0, 3);
+    simulation.run_until(Duration::from_millis(11_300));
+    assert_eq!(simulation.node(A).0, 4);
+}
+
+#[test]
+fn restarting_at_once_does_not_bring_back_the_old_alarm() {
+    let mut simulation = counter();
+    simulation.crash(A);
+    simulation.restart(A);
+
+    simulation.run_until(Duration::from_millis(4_400));
+    assert_eq!(simulation.node(A).0, 3, "the alarm set for 4 s was lost");
+    simulation.run_until(Duration::from_millis(4_600));
+    assert_eq!(simulation.node(A).0, 4);
+}
+
+#[test]
+fn a_crash_can_come_before_or_after_a_save() {
+    for (actions, remembered) in [(0, 3), (1, 4), (99, 4)] {
+        let mut simulation = counter();
+        simulation.crash_during_next_event(A, actions);
+        simulation.run_until(Duration::from_secs(10));
+
+        assert_eq!(simulation.node(A).0, remembered, "after {actions} actions");
+    }
+}
+
+#[test]
+fn a_planned_crash_can_be_cancelled() {
+    let mut simulation = counter();
+    simulation.crash_during_next_event(A, 0);
+    simulation.restart(A);
+    simulation.run_until(Duration::from_millis(5_500));
+
+    assert_eq!(simulation.node(A).0, 5);
+}
+
+#[test]
+fn messages_to_a_crashed_node_are_missed_and_it_forgets_what_it_did_not_save() {
+    let mut simulation = ping_pong(1, 0);
+    simulation.run_until(just_before(5));
+    simulation.crash(B);
+    simulation.run_until(just_before(10));
+
+    assert_eq!(simulation.node(A).pongs_received(), 5);
+    assert_eq!(simulation.node(B).pings_sent(), 0);
+    let missed = simulation
+        .trace()
+        .iter()
+        .filter(|entry| matches!(entry.record, Record::Missed { node, .. } if node == B));
+    assert_eq!(missed.count(), 5);
+
+    simulation.restart(B);
+    simulation.run_until(just_before(15));
+    assert_eq!(simulation.node(A).pongs_received(), 10);
 }

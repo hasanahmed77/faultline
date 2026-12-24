@@ -17,7 +17,8 @@ fn candidate() -> Raft {
 
 fn leader() -> Raft {
     let mut server = candidate();
-    server.receive(
+    receive(
+        &mut server,
         B,
         Message::Vote {
             term: 1,
@@ -28,7 +29,15 @@ fn leader() -> Raft {
     server
 }
 
-fn send(to: NodeId, message: Message) -> Action<Message> {
+fn receive(server: &mut Raft, from: NodeId, message: Message) -> Vec<Action<Message, Saved>> {
+    server.handle(Event::Received { from, message })
+}
+
+fn save(term: Term, voted_for: Option<NodeId>) -> Action<Message, Saved> {
+    Action::Save(Saved { term, voted_for })
+}
+
+fn send(to: NodeId, message: Message) -> Action<Message, Saved> {
     Action::Send { to, message }
 }
 
@@ -48,7 +57,12 @@ fn a_server_that_hears_nothing_stands_in_a_new_term_and_votes_for_itself() {
 
     assert_eq!(
         server.handle(Event::Woke),
-        vec![wait_for_leader(), send(B, request), send(C, request)]
+        vec![
+            save(1, Some(A)),
+            wait_for_leader(),
+            send(B, request),
+            send(C, request),
+        ]
     );
     assert_eq!(server.term(), 1);
     assert_eq!(server.voted_for(), Some(A));
@@ -69,7 +83,8 @@ fn a_majority_makes_a_leader_which_sends_heartbeats_at_once() {
     let mut server = candidate();
     let heartbeat = Message::Heartbeat { term: 1 };
 
-    let actions = server.receive(
+    let actions = receive(
+        &mut server,
         B,
         Message::Vote {
             term: 1,
@@ -92,7 +107,8 @@ fn half_of_the_votes_is_not_enough() {
     let mut server = cluster(4).swap_remove(0);
     server.handle(Event::Woke);
 
-    server.receive(
+    receive(
+        &mut server,
         B,
         Message::Vote {
             term: 1,
@@ -101,7 +117,8 @@ fn half_of_the_votes_is_not_enough() {
     );
     assert!(!server.is_leader(), "2 of 4 is only half");
 
-    server.receive(
+    receive(
+        &mut server,
         C,
         Message::Vote {
             term: 1,
@@ -117,7 +134,8 @@ fn the_same_vote_counts_once() {
     server.handle(Event::Woke);
 
     for _ in 0..5 {
-        server.receive(
+        receive(
+            &mut server,
             B,
             Message::Vote {
                 term: 1,
@@ -132,7 +150,8 @@ fn the_same_vote_counts_once() {
 #[test]
 fn refusals_and_votes_from_an_older_term_do_not_count() {
     let mut server = candidate();
-    server.receive(
+    receive(
+        &mut server,
         B,
         Message::Vote {
             term: 1,
@@ -143,7 +162,8 @@ fn refusals_and_votes_from_an_older_term_do_not_count() {
 
     server.handle(Event::Woke);
     assert_eq!(server.term(), 2);
-    server.receive(
+    receive(
+        &mut server,
         B,
         Message::Vote {
             term: 1,
@@ -167,15 +187,15 @@ fn a_server_votes_once_per_term() {
     };
 
     assert_eq!(
-        server.receive(B, request),
-        vec![wait_for_leader(), send(B, yes)]
+        receive(&mut server, B, request),
+        vec![save(1, Some(B)), wait_for_leader(), send(B, yes)]
     );
-    assert_eq!(server.receive(C, request), vec![send(C, no)]);
+    assert_eq!(receive(&mut server, C, request), vec![send(C, no)]);
     assert_eq!(server.voted_for(), Some(B));
 
     // The answer may have been lost, so the same candidate gets the same answer again.
     assert_eq!(
-        server.receive(B, request),
+        receive(&mut server, B, request),
         vec![wait_for_leader(), send(B, yes)]
     );
 }
@@ -183,8 +203,8 @@ fn a_server_votes_once_per_term() {
 #[test]
 fn a_new_term_brings_a_new_vote() {
     let mut server = server();
-    server.receive(B, Message::RequestVote { term: 1 });
-    server.receive(C, Message::RequestVote { term: 2 });
+    receive(&mut server, B, Message::RequestVote { term: 1 });
+    receive(&mut server, C, Message::RequestVote { term: 2 });
 
     assert_eq!(server.term(), 2);
     assert_eq!(server.voted_for(), Some(C));
@@ -193,14 +213,14 @@ fn a_new_term_brings_a_new_vote() {
 #[test]
 fn a_request_from_an_older_term_is_refused_with_the_newer_term() {
     let mut server = server();
-    server.receive(B, Message::Heartbeat { term: 5 });
+    receive(&mut server, B, Message::Heartbeat { term: 5 });
 
     let answer = Message::Vote {
         term: 5,
         granted: false,
     };
     assert_eq!(
-        server.receive(C, Message::RequestVote { term: 4 }),
+        receive(&mut server, C, Message::RequestVote { term: 4 }),
         vec![send(C, answer)]
     );
     assert_eq!(server.voted_for(), None);
@@ -211,7 +231,7 @@ fn a_candidate_gives_way_to_a_leader_of_its_own_term() {
     let mut server = candidate();
 
     assert_eq!(
-        server.receive(B, Message::Heartbeat { term: 1 }),
+        receive(&mut server, B, Message::Heartbeat { term: 1 }),
         vec![wait_for_leader()]
     );
     assert_eq!(server.role(), &Role::Follower);
@@ -226,7 +246,8 @@ fn a_candidate_gives_way_to_a_leader_of_its_own_term() {
 fn a_leader_that_sees_a_newer_term_steps_down_and_waits() {
     let mut server = leader();
 
-    let actions = server.receive(
+    let actions = receive(
+        &mut server,
         B,
         Message::Vote {
             term: 2,
@@ -236,7 +257,7 @@ fn a_leader_that_sees_a_newer_term_steps_down_and_waits() {
 
     assert_eq!(server.role(), &Role::Follower);
     assert_eq!(server.term(), 2);
-    assert_eq!(actions, vec![wait_for_leader()]);
+    assert_eq!(actions, vec![save(2, None), wait_for_leader()]);
 }
 
 #[test]
@@ -244,7 +265,10 @@ fn a_heartbeat_from_an_older_term_is_ignored() {
     let mut server = candidate();
     server.handle(Event::Woke);
 
-    assert_eq!(server.receive(B, Message::Heartbeat { term: 1 }), vec![]);
+    assert_eq!(
+        receive(&mut server, B, Message::Heartbeat { term: 1 }),
+        vec![]
+    );
     assert!(matches!(server.role(), Role::Candidate { .. }));
 }
 
@@ -254,4 +278,23 @@ fn a_server_on_its_own_elects_itself() {
     server.handle(Event::Woke);
 
     assert!(server.is_leader());
+}
+
+#[test]
+fn a_restarted_server_remembers_its_term_and_vote_but_not_its_role() {
+    let leader = leader();
+    let mut restarted = leader.restart(leader.saved);
+
+    assert_eq!(restarted.role(), &Role::Follower);
+    assert_eq!(restarted.term(), 1);
+    assert_eq!(restarted.voted_for(), Some(A));
+
+    let refusal = Message::Vote {
+        term: 1,
+        granted: false,
+    };
+    assert_eq!(
+        receive(&mut restarted, B, Message::RequestVote { term: 1 }),
+        vec![send(B, refusal)]
+    );
 }

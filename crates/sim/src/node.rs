@@ -16,7 +16,7 @@ impl fmt::Display for NodeId {
 /// Something that happens to a node.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event<M> {
-    /// The node has just started.
+    /// The node has just started, or restarted after a crash.
     Started,
     /// A message arrived.
     Received { from: NodeId, message: M },
@@ -25,8 +25,12 @@ pub enum Event<M> {
 }
 
 /// Something a node wants done. The simulator decides whether and when it really happens.
+///
+/// Actions are carried out in order, and a crash can come between any two of them.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Action<M> {
+pub enum Action<M, S = ()> {
+    /// Write this to disk, replacing what was saved before. It survives a crash.
+    Save(S),
     /// Send a message. It may arrive late, or never.
     Send { to: NodeId, message: M },
     /// Set the node's alarm, which gives it an [`Event::Woke`] when it goes off.
@@ -46,6 +50,12 @@ pub trait Node {
     /// The messages that these nodes send each other. They are copied into the trace of the run.
     type Message: Clone + fmt::Debug;
 
+    /// What a node keeps on disk. The default is an empty disk.
+    type Saved: Clone + fmt::Debug + Default;
+
     /// Reacts to one event and returns what the node wants done, in order.
-    fn handle(&mut self, event: Event<Self::Message>) -> Vec<Action<Self::Message>>;
+    fn handle(&mut self, event: Event<Self::Message>) -> Vec<Action<Self::Message, Self::Saved>>;
+
+    /// Returns this node as it is after a crash: everything forgotten except what was saved.
+    fn restart(&self, saved: Self::Saved) -> Self;
 }

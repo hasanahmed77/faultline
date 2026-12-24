@@ -8,14 +8,14 @@ use crate::node::{Event, NodeId};
 
 /// One thing that happened, and when.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Entry<M> {
+pub struct Entry<M, S = ()> {
     pub time: Duration,
-    pub record: Record<M>,
+    pub record: Record<M, S>,
 }
 
 /// The kinds of thing that a trace records.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Record<M> {
+pub enum Record<M, S = ()> {
     /// A node was given an event.
     Handled { node: NodeId, event: Event<M> },
     /// A node sent a message, and the network decided what would become of it.
@@ -25,13 +25,21 @@ pub enum Record<M> {
         message: M,
         delivery: Delivery,
     },
+    /// A node wrote to its disk.
+    Saved { node: NodeId, saved: S },
+    /// A node crashed, and lost everything it hadn't saved.
+    Crashed(NodeId),
+    /// A crashed node started again.
+    Restarted(NodeId),
+    /// Something happened to a node that was down, so it never noticed.
+    Missed { node: NodeId, event: Event<M> },
     /// The link between two nodes was cut.
     LinkCut(NodeId, NodeId),
     /// The link between two nodes was restored.
     LinkRestored(NodeId, NodeId),
 }
 
-impl<M: fmt::Debug> fmt::Display for Entry<M> {
+impl<M: fmt::Debug, S: fmt::Debug> fmt::Display for Entry<M, S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         // Times are printed in full. Rounding would make two different runs look the same.
         let (seconds, nanos) = (self.time.as_secs(), self.time.subsec_nanos());
@@ -39,7 +47,7 @@ impl<M: fmt::Debug> fmt::Display for Entry<M> {
     }
 }
 
-impl<M: fmt::Debug> fmt::Display for Record<M> {
+impl<M: fmt::Debug, S: fmt::Debug> fmt::Display for Record<M, S> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Record::Handled { node, event } => match event {
@@ -62,6 +70,10 @@ impl<M: fmt::Debug> fmt::Display for Record<M> {
                     Delivery::Blocked => write!(f, " (BLOCKED: link is cut)"),
                 }
             }
+            Record::Saved { node, saved } => write!(f, "{node} saved {saved:?}"),
+            Record::Crashed(node) => write!(f, "{node} CRASHED"),
+            Record::Restarted(node) => write!(f, "{node} restarted"),
+            Record::Missed { node, event } => write!(f, "{node} is down and missed {event:?}"),
             Record::LinkCut(a, b) => write!(f, "link cut between {a} and {b}"),
             Record::LinkRestored(a, b) => write!(f, "link restored between {a} and {b}"),
         }
