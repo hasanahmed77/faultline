@@ -90,7 +90,16 @@ problem in M2, we can keep only the end of a trace and replay the seed for the r
 **One trace is saved in the repository (FL-105).** Running a seed twice can't show a difference between
 machines, or a code change that gives old seeds a new meaning. Comparing with a saved trace shows both.
 
+**A node asks for a random wait, and the simulator picks it (FL-201).** Raft needs random election timeouts.
+Giving each node its own generator would work too, but this keeps every random choice in the simulator, and
+nodes stay simple. The choices come from their own generator, so they don't disturb message losses.
+
+**Each node has one alarm, and setting it again replaces it (FL-201).** Raft restarts its election timeout at every
+heartbeat. A server is either waiting for a leader or being one, so it never needs two alarms at once.
+
+**Raft lives in its own crate and uses only the simulator's `Node` trait (FL-201).** If we ever run it on real
+machines, the trait should move to a small crate of its own.
+
 ## Open
 
-- **Q4.** How does a node ask for random numbers, which Raft needs for its election timeouts, without
-  breaking the key rule? (M2)
+None right now.

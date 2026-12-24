@@ -242,3 +242,37 @@ No new Rust here. The idea is a way of debugging:
 4. **Ask why the tests missed it,** and fix that as well as the bug.
 
 The full story is in [bug drill 1](drills/01-late-answers.md).
+
+## FL-201: Raft leader election
+
+Mostly familiar Rust this time, with three small additions:
+
+**A match guard** adds a condition to one branch: `Event::Woke if self.is_leader() => ...`.
+
+**An `enum` that prevents mistakes:** votes are stored inside `Role::Candidate { votes }`. A follower or a leader
+has no votes field at all, so leftover votes from an old election can't be counted by accident. This is called
+**making invalid states impossible**. In TypeScript, you'd do it with a union in which only one member has
+`votes`.
+
+**A type alias**, `type Term = u64`, gives a type a clearer name. Unlike a newtype, it doesn't stop you mixing it
+up with other numbers.
+
+### The systems ideas
+
+**Terms** are numbered periods with at most one leader each. They act as a clock that every server can agree on
+without comparing real clocks. A higher term always wins.
+
+**A majority** is more than half of all the servers, counting the ones that can't be reached. Two majorities always
+share at least one server, and each server votes once per term. So two candidates can't both win a term.
+
+**Heartbeats** are the leader's "I'm still here". They're the pings from Sprint 2 with a purpose.
+
+**Random timeouts** break ties. If every server waited exactly the same time, all would stand at once, each would
+vote for itself, and nobody would win. We planted that bug, and the cluster never settled.
+
+**Safety and liveness** are two kinds of promise. Safety is "nothing bad ever happens", such as two leaders in one
+term. It must hold after every event, however bad the network. Liveness is "something good happens in the end",
+such as electing a leader. It can only be promised once the network is working well enough.
+
+**An old leader can still think it's in charge.** It can't know that it was replaced until it hears from someone.
+That's harmless, because it can't reach a majority. When it sees a higher term, it steps down.

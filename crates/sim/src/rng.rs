@@ -1,5 +1,7 @@
 //! Repeatable random numbers, so that a failing run can be replayed from its seed.
 
+use std::time::Duration;
+
 /// A random number generator that always gives the same numbers for the same seed.
 ///
 /// It uses SplitMix64, which is fast and simple but **not** safe for passwords or keys.
@@ -48,6 +50,19 @@ impl Rng {
     pub fn chance(&mut self, percent: u64) -> bool {
         assert!(percent <= 100, "percent must be 100 or less");
         self.below(100) < percent
+    }
+
+    /// Returns a random duration from `min` to `max`, both included.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `min` is longer than `max`, or they are more than 500 years apart.
+    pub fn duration_between(&mut self, min: Duration, max: Duration) -> Duration {
+        let spread = max
+            .checked_sub(min)
+            .expect("min must not be longer than max");
+        let spread = u64::try_from(spread.as_nanos()).expect("the range must be under 500 years");
+        min + Duration::from_nanos(self.below(spread + 1))
     }
 }
 

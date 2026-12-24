@@ -13,8 +13,18 @@ use crate::trace::{Entry, Record};
 pub struct Simulation<N: Node> {
     nodes: Vec<N>,
     network: Network,
-    queue: EventQueue<(NodeId, Event<N::Message>)>,
+    queue: EventQueue<Pending<N::Message>>,
+    timer_rng: Rng,
+    /// How many times each node has set its alarm. Only the latest setting may go off.
+    alarms_set: Vec<u64>,
     trace: Vec<Entry<N::Message>>,
+}
+
+/// Something waiting in the queue.
+#[derive(Debug)]
+enum Pending<M> {
+    Event { node: NodeId, event: Event<M> },
+    Alarm { node: NodeId, setting: u64 },
 }
 
 impl<N: Node> Simulation<N> {
@@ -26,16 +36,21 @@ impl<N: Node> Simulation<N> {
         // messages are lost. Add new generators below this one, or every old seed will change.
         let mut seeds = Rng::new(seed);
         let network = Network::new(config, Rng::new(seeds.next_u64()));
+        let timer_rng = Rng::new(seeds.next_u64());
 
         let mut queue = EventQueue::new();
         for (id, _) in (0..).zip(&nodes) {
-            queue.schedule(Duration::ZERO, (NodeId(id), Event::Started));
+            let node = NodeId(id);
+            let event = Event::Started;
+            queue.schedule(Duration::ZERO, Pending::Event { node, event });
         }
 
         Self {
+            alarms_set: vec![0; nodes.len()],
             nodes,
             network,
             queue,
+            timer_rng,
             trace: Vec::new(),
         }
     }
@@ -43,10 +58,42 @@ impl<N: Node> Simulation<N> {
     /// Runs every event due up to and including `end`, measured from the start of the run, and leaves
     /// the clock there.
     pub fn run_until(&mut self, end: Duration) {
+        while self.step_until(end) {}
+    }
+
+    /// Runs one event, if any is due up to and including `end`, and returns `true`.
+    ///
+    /// If none is, this moves the clock to `end` and returns `false`. Use it instead of
+    /// [`Simulation::run_until`] to check something after every event.
+    pub fn step_until(&mut self, end: Duration) -> bool {
         while self.queue.next_time().is_some_and(|time| time <= end) {
-            self.step();
+            match self.queue.pop() {
+                Some(Pending::Event { node, event }) => {
+                    self.handle(node, event);
+                    return true;
+                }
+                Some(Pending::Alarm { node, setting })
+                    if setting == self.alarms_set[node.0 as usize] =>
+                {
+                    self.handle(node, Event::Woke);
+                    return true;
+                }
+                // This alarm was replaced by a later one, so nothing happens.
+                Some(Pending::Alarm { .. }) | None => {}
+            }
         }
         self.queue.advance_to(end);
+        false
+    }
+
+    /// Returns the simulated time since the start of the run.
+    pub fn now(&self) -> Duration {
+        self.queue.now()
+    }
+
+    /// Returns every node, in order of its id.
+    pub fn nodes(&self) -> &[N] {
+        &self.nodes
     }
 
     /// Returns a node, to see what it knows.
@@ -80,10 +127,7 @@ impl<N: Node> Simulation<N> {
         self.trace.push(Entry { time, record });
     }
 
-    fn step(&mut self) {
-        let Some((id, event)) = self.queue.pop() else {
-            return;
-        };
+    fn handle(&mut self, id: NodeId, event: Event<N::Message>) {
         self.record(Record::Handled {
             node: id,
             event: event.clone(),
@@ -100,11 +144,23 @@ impl<N: Node> Simulation<N> {
                     });
                     if let Delivery::After(delay) = delivery {
                         let event = Event::Received { from: id, message };
-                        self.queue.schedule(delay, (to, event));
+                        self.queue
+                            .schedule(delay, Pending::Event { node: to, event });
                     }
                 }
-                Action::WakeAfter(delay) => self.queue.schedule(delay, (id, Event::Woke)),
+                Action::WakeAfter(delay) => self.set_alarm(id, delay),
+                Action::WakeBetween(min, max) => {
+                    let delay = self.timer_rng.duration_between(min, max);
+                    self.set_alarm(id, delay);
+                }
             }
         }
+    }
+
+    fn set_alarm(&mut self, node: NodeId, delay: Duration) {
+        let setting = &mut self.alarms_set[node.0 as usize];
+        *setting += 1;
+        let setting = *setting;
+        self.queue.schedule(delay, Pending::Alarm { node, setting });
     }
 }

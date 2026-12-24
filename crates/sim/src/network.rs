@@ -75,7 +75,9 @@ impl Network {
         // Both numbers are drawn even when the message is lost or the link is cut. Then changing the
         // loss or cutting a link doesn't change what happens to the messages around it.
         let lost = self.rng.chance(self.config.loss_percent);
-        let delay = self.random_delay();
+        let delay = self
+            .rng
+            .duration_between(self.config.min_delay, self.config.max_delay);
 
         if self.cut_links.contains(&link(from, to)) {
             Delivery::Blocked
@@ -84,12 +86,6 @@ impl Network {
         } else {
             Delivery::After(delay)
         }
-    }
-
-    fn random_delay(&mut self) -> Duration {
-        let spread = self.config.max_delay - self.config.min_delay;
-        let spread = u64::try_from(spread.as_nanos()).expect("delays must be under 500 years");
-        self.config.min_delay + Duration::from_nanos(self.rng.below(spread + 1))
     }
 }
 
