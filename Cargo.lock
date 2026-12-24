@@ -11,6 +11,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "faultline-kv"
+version = "0.1.0"
+dependencies = [
+ "faultline-raft",
+ "faultline-sim",
+]
+
+[[package]]
 name = "faultline-raft"
 version = "0.1.0"
 dependencies = [

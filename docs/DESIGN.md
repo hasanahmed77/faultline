@@ -109,12 +109,25 @@ copy of itself. The other choice, clearing fields one by one, makes it easy to f
 **A client's request is an event of its own (FL-301).** Treating it as a message between servers would need a made-up
 sender, and nothing would stop a server from sending one. Each kind of node says what can be asked of it.
 
-**Raft copies changes without looking inside them (FL-301).** A change is only text to Raft. What `set` means belongs to
-the part that holds the data, so either can change without the other.
+**Raft copies changes without looking inside them (FL-301, FL-302).** Raft works with any type of change. What `set`
+means belongs to the part that holds the data, so either can change without the other.
 
 **A leader sends everything a server hasn't accepted, every time (FL-301).** Keeping track of what's already on its way
 would send less, but needs its own handling of lost messages. Repeats do no harm, because adding an entry twice
 changes nothing.
+
+**A `get` goes through the log, like a `set` (FL-302).** Answering from the leader's memory is faster, but a leader that
+was replaced doesn't know it, and would return old values. Raft has two faster ways that are safe: asking the
+others "am I still the leader?" before each read, or trusting clocks for a short time. The first can come later. The
+second needs clocks that run at the same speed, which is one more thing to get wrong.
+
+**Repeats are recognised by the data, not by the leader (FL-302).** A leader's memory is lost when it crashes, and that is
+exactly when clients repeat requests. The data is the same on every server, so any new leader knows them too.
+
+**Clients are nodes in the simulation (FL-302).** So their requests and answers can be late or lost as well, which is
+where repeats come from.
+
+**Tests are compiled with light optimisation (FL-302).** The attack on the database took 22 s without it.
 
 ## Open
 

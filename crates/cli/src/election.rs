@@ -36,7 +36,7 @@ pub fn run(options: &ElectionOptions, mut output: impl Write) -> io::Result<()> 
 }
 
 struct Story<W> {
-    simulation: Simulation<Raft>,
+    simulation: Simulation<Raft<()>>,
     output: W,
 }
 
@@ -70,7 +70,7 @@ impl<W: Write> Story<W> {
         writeln!(self.output, "\nAt the end:")?;
         for server in self.simulation.nodes() {
             let role = match server.role() {
-                Role::Follower => "follower",
+                Role::Follower { .. } => "follower",
                 Role::Candidate { .. } => "asking for votes",
                 Role::Leader { .. } => "LEADER",
             };
@@ -135,7 +135,7 @@ impl<W: Write> Story<W> {
     }
 
     fn glimpses(&self) -> Vec<Glimpse> {
-        let glimpse = |server: &Raft| Glimpse {
+        let glimpse = |server: &Raft<()>| Glimpse {
             term: server.term(),
             voted_for: server.voted_for(),
             is_candidate: matches!(server.role(), Role::Candidate { .. }),

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/cli", "crates/raft", "crates/sim"]
+members = ["crates/cli", "crates/kv", "crates/raft", "crates/sim"]
 
 [workspace.package]
 version = "0.1.0"
@@ -10,3 +10,8 @@ publish = false
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+
+# The attacks run many thousands of simulations. Light optimisation makes them several times faster, and
+# keeps every overflow check and debug assertion.
+[profile.test]
+opt-level = 1

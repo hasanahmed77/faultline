@@ -3,11 +3,15 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use faultline_raft::{Index, LogEntry, Message, Raft, Term, cluster};
+use faultline_raft::{Index, Message, Term, cluster};
 use faultline_sim::network::NetworkConfig;
 use faultline_sim::node::NodeId;
 use faultline_sim::simulation::Simulation;
 use faultline_sim::trace::Record;
+
+pub type Command = String;
+pub type Raft = faultline_raft::Raft<Command>;
+pub type LogEntry = faultline_raft::LogEntry<Command>;
 
 pub struct Checked {
     pub seed: u64,

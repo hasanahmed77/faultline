@@ -2,13 +2,12 @@
 
 use std::time::Duration;
 
-use faultline_raft::Raft;
 use faultline_sim::network::NetworkConfig;
 use faultline_sim::node::NodeId;
 use faultline_sim::rng::Rng;
 use faultline_sim::trace::Record;
 
-use crate::checked::{Checked, healthy, seconds};
+use crate::checked::{Checked, Raft, healthy, seconds};
 
 #[test]
 fn a_healthy_cluster_elects_one_leader_and_keeps_it() {

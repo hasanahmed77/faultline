@@ -3,6 +3,7 @@
 //! `docs/RAFT.md` explains the algorithm and lists the rules it must never break.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Debug;
 use std::time::Duration;
 
 use faultline_sim::node::{Action, Event, Node, NodeId};
@@ -22,15 +23,17 @@ pub type Term = u64;
 /// A place in the log. The first entry is number 1, and 0 means "before the first".
 pub type Index = usize;
 
-/// A change to the data, such as `set balance 100`. Raft copies it without looking inside.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Command(pub String);
+/// A change to the data, such as `set balance 100`. Raft copies it without looking inside, so any type
+/// that can be copied, compared and printed will do.
+pub trait Command: Clone + Debug + PartialEq {}
+
+impl<T: Clone + Debug + PartialEq> Command for T {}
 
 /// One change, and the term of the leader that received it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LogEntry {
+pub struct LogEntry<C> {
     pub term: Term,
-    pub command: Command,
+    pub command: C,
 }
 
 /// Where a log ends, or where part of it does.
@@ -45,7 +48,7 @@ pub struct Position {
 
 /// What servers say to each other. Each message carries its sender's term.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Message {
+pub enum Message<C> {
     /// "Please vote for me. My log ends here."
     RequestVote { term: Term, last: Position },
     /// The answer to a request for a vote.
@@ -55,7 +58,7 @@ pub enum Message {
     Append {
         term: Term,
         previous: Position,
-        entries: Vec<LogEntry>,
+        entries: Vec<LogEntry<C>>,
         committed: Index,
     },
     /// "My log is the same as yours up to and including `matched`, and it's on my disk."
@@ -64,7 +67,7 @@ pub enum Message {
     Refused { term: Term, try_after: Index },
 }
 
-impl Message {
+impl<C> Message<C> {
     fn term(&self) -> Term {
         match self {
             Message::RequestVote { term, .. }
@@ -80,18 +83,29 @@ impl Message {
 ///
 /// A server that forgot its vote could vote again in the same term, and help elect two leaders. One that
 /// forgot part of its log could lose a change that it had promised to keep.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Saved {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Saved<C> {
     pub term: Term,
     pub voted_for: Option<NodeId>,
-    pub log: Vec<LogEntry>,
+    pub log: Vec<LogEntry<C>>,
+}
+
+// Deriving this would demand a default command too, although an empty log doesn't need one.
+impl<C> Default for Saved<C> {
+    fn default() -> Self {
+        Self {
+            term: 0,
+            voted_for: None,
+            log: Vec::new(),
+        }
+    }
 }
 
 /// What a server is doing at the moment.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Role {
-    /// Following a leader, or waiting for one.
-    Follower,
+    /// Following a leader, or waiting to hear from one.
+    Follower { leader: Option<NodeId> },
     /// Asking the others for votes.
     Candidate { votes: BTreeSet<NodeId> },
     /// In charge, and keeping track of how far each other server has got.
@@ -111,10 +125,10 @@ pub struct Progress {
 
 /// One server in a Raft cluster.
 #[derive(Debug)]
-pub struct Raft {
+pub struct Raft<C> {
     id: NodeId,
     peers: Vec<NodeId>,
-    saved: Saved,
+    saved: Saved<C>,
     role: Role,
     /// How many entries, from the start of the log, are known to be confirmed. This isn't saved. After a
     /// crash, a server learns it again from the leader.
@@ -122,7 +136,7 @@ pub struct Raft {
 }
 
 /// Creates a cluster of servers that all know each other, numbered from 0.
-pub fn cluster(size: u32) -> Vec<Raft> {
+pub fn cluster<C: Command>(size: u32) -> Vec<Raft<C>> {
     (0..size)
         .map(|id| {
             let peers = (0..size).filter(|peer| *peer != id).map(NodeId).collect();
@@ -131,20 +145,20 @@ pub fn cluster(size: u32) -> Vec<Raft> {
         .collect()
 }
 
-impl Raft {
+impl<C: Command> Raft<C> {
     /// Creates a server that knows the id of every other server in its cluster.
     pub fn new(id: NodeId, peers: Vec<NodeId>) -> Self {
         Self {
             id,
             peers,
             saved: Saved::default(),
-            role: Role::Follower,
+            role: Role::Follower { leader: None },
             committed: 0,
         }
     }
 
     /// Returns every change this server has, confirmed or not, in order.
-    pub fn log(&self) -> &[LogEntry] {
+    pub fn log(&self) -> &[LogEntry<C>] {
         &self.saved.log
     }
 
@@ -174,7 +188,16 @@ impl Raft {
         matches!(self.role, Role::Leader { .. })
     }
 
-    fn react(&mut self, event: Event<Message, Command>) -> Vec<Action<Message, Saved>> {
+    /// Returns who leads the current term, if this server knows.
+    pub fn leader(&self) -> Option<NodeId> {
+        match self.role {
+            Role::Follower { leader } => leader,
+            Role::Candidate { .. } => None,
+            Role::Leader { .. } => Some(self.id),
+        }
+    }
+
+    fn react(&mut self, event: Event<Message<C>, C>) -> Vec<Action<Message<C>, Saved<C>>> {
         match event {
             Event::Started => vec![wait_for_leader()],
             Event::Woke if self.is_leader() => self.send_heartbeats(),
@@ -184,7 +207,7 @@ impl Raft {
         }
     }
 
-    fn receive(&mut self, from: NodeId, message: Message) -> Vec<Action<Message, Saved>> {
+    fn receive(&mut self, from: NodeId, message: Message<C>) -> Vec<Action<Message<C>, Saved<C>>> {
         let mut actions = Vec::new();
         if message.term() > self.saved.term {
             actions.extend(self.move_to_term(message.term()));
@@ -218,7 +241,7 @@ impl Raft {
                 ..
             } => {
                 if is_current {
-                    self.role = Role::Follower;
+                    self.role = Role::Follower { leader: Some(from) };
                     actions.push(wait_for_leader());
                     actions.push(Action::Send {
                         to: from,
@@ -241,7 +264,12 @@ impl Raft {
     }
 
     /// Adds a leader's entries to the log, and returns the answer.
-    fn append(&mut self, previous: Position, entries: Vec<LogEntry>, committed: Index) -> Message {
+    fn append(
+        &mut self,
+        previous: Position,
+        entries: Vec<LogEntry<C>>,
+        committed: Index,
+    ) -> Message<C> {
         let term = self.saved.term;
         if self.position(previous.index) != Some(previous) {
             let try_after = self.saved.log.len().min(previous.index - 1);
@@ -266,7 +294,7 @@ impl Raft {
     }
 
     /// Adds a client's change to the log, if this server leads, and starts copying it.
-    fn add(&mut self, command: Command) -> Vec<Action<Message, Saved>> {
+    fn add(&mut self, command: C) -> Vec<Action<Message<C>, Saved<C>>> {
         if !self.is_leader() {
             return Vec::new();
         }
@@ -314,7 +342,7 @@ impl Raft {
         &mut self,
         to: NodeId,
         try_after: Index,
-    ) -> Option<Action<Message, Saved>> {
+    ) -> Option<Action<Message<C>, Saved<C>>> {
         let Role::Leader { progress } = &mut self.role else {
             return None;
         };
@@ -339,17 +367,17 @@ impl Raft {
     }
 
     /// Joins a newer term, as a follower that hasn't voted in it.
-    fn move_to_term(&mut self, term: Term) -> Option<Action<Message, Saved>> {
+    fn move_to_term(&mut self, term: Term) -> Option<Action<Message<C>, Saved<C>>> {
         let was_leader = self.is_leader();
         self.saved.term = term;
         self.saved.voted_for = None;
-        self.role = Role::Follower;
+        self.role = Role::Follower { leader: None };
         // A leader's alarm is set for its next heartbeat, which is far too soon to stand again. The
         // others are already waiting for a leader, and news of a term isn't a sign of one.
         was_leader.then(wait_for_leader)
     }
 
-    fn stand_for_election(&mut self) -> Vec<Action<Message, Saved>> {
+    fn stand_for_election(&mut self) -> Vec<Action<Message<C>, Saved<C>>> {
         self.saved.term += 1;
         self.saved.voted_for = Some(self.id);
         self.role = Role::Candidate {
@@ -366,7 +394,7 @@ impl Raft {
     }
 
     /// Counts a vote for this server, which becomes leader if it now has enough.
-    fn count_vote(&mut self, voter: NodeId) -> Vec<Action<Message, Saved>> {
+    fn count_vote(&mut self, voter: NodeId) -> Vec<Action<Message<C>, Saved<C>>> {
         let cluster_size = self.peers.len() + 1;
         let Role::Candidate { votes } = &mut self.role else {
             return Vec::new(); // Already elected, or no longer standing.
@@ -385,7 +413,7 @@ impl Raft {
         self.send_heartbeats()
     }
 
-    fn send_heartbeats(&self) -> Vec<Action<Message, Saved>> {
+    fn send_heartbeats(&self) -> Vec<Action<Message<C>, Saved<C>>> {
         let mut actions = self.send_entries();
         actions.push(Action::WakeAfter(HEARTBEAT_INTERVAL));
         actions
@@ -393,7 +421,7 @@ impl Raft {
 
     /// Sends each server every entry that it hasn't accepted yet, even if it was sent before. This is
     /// also what replaces lost messages.
-    fn send_entries(&self) -> Vec<Action<Message, Saved>> {
+    fn send_entries(&self) -> Vec<Action<Message<C>, Saved<C>>> {
         let Role::Leader { progress } = &self.role else {
             return Vec::new();
         };
@@ -403,7 +431,7 @@ impl Raft {
             .collect()
     }
 
-    fn send_entries_from(&self, to: NodeId, next: Index) -> Action<Message, Saved> {
+    fn send_entries_from(&self, to: NodeId, next: Index) -> Action<Message<C>, Saved<C>> {
         let previous = self
             .position(next - 1)
             .expect("a leader never removes entries, so it has all that it planned to send");
@@ -416,7 +444,7 @@ impl Raft {
         Action::Send { to, message }
     }
 
-    fn send_to_all(&self, message: Message) -> Vec<Action<Message, Saved>> {
+    fn send_to_all(&self, message: Message<C>) -> Vec<Action<Message<C>, Saved<C>>> {
         self.peers
             .iter()
             .map(|&to| Action::Send {
@@ -427,12 +455,12 @@ impl Raft {
     }
 }
 
-impl Node for Raft {
-    type Message = Message;
-    type Request = Command;
-    type Saved = Saved;
+impl<C: Command> Node for Raft<C> {
+    type Message = Message<C>;
+    type Request = C;
+    type Saved = Saved<C>;
 
-    fn handle(&mut self, event: Event<Message, Command>) -> Vec<Action<Message, Saved>> {
+    fn handle(&mut self, event: Event<Message<C>, C>) -> Vec<Action<Message<C>, Saved<C>>> {
         let before = self.saved.clone();
         let mut actions = self.react(event);
         // Save before anything else. If a server answered first and then crashed, others would act on a
@@ -443,7 +471,7 @@ impl Node for Raft {
         actions
     }
 
-    fn restart(&self, saved: Saved) -> Self {
+    fn restart(&self, saved: Saved<C>) -> Self {
         Self {
             saved,
             ..Self::new(self.id, self.peers.clone())
@@ -452,7 +480,7 @@ impl Node for Raft {
 }
 
 /// Gives a leader time to be heard from. The random part stops all servers from standing at once.
-fn wait_for_leader() -> Action<Message, Saved> {
+fn wait_for_leader<C>() -> Action<Message<C>, Saved<C>> {
     Action::WakeBetween(MIN_ELECTION_TIMEOUT, MAX_ELECTION_TIMEOUT)
 }
 

@@ -6,8 +6,8 @@ Every server, network link, disk and clock runs inside one program, driven by on
 fails, the same seed replays exactly the same failure.
 
 > **Status: early.** The simulator works, and any run can be replayed from its seed. Servers can elect a
-> leader with Raft, replace it when it crashes, and copy changes so that confirmed ones survive. Clients can't read
-> or write data yet.
+> leader with Raft and replace it when it crashes. Clients can `set` and `get` values, which survive crashes. All of it
+> runs in the simulator, and there's no command for the database yet.
 
 ## Run it
 
@@ -66,12 +66,14 @@ cargo test                         # every check
 |---|---|
 | [docs/DESIGN.md](docs/DESIGN.md) | What we're building, why, and the open questions |
 | [docs/RAFT.md](docs/RAFT.md) | How Raft works, and the rules it must never break |
+| [docs/KV.md](docs/KV.md) | How `set` and `get` stay correct when servers fail |
 | [docs/WORKFLOW.md](docs/WORKFLOW.md) | How a story goes from idea to merged |
 | [docs/LEARNING.md](docs/LEARNING.md) | Each Rust and systems idea, explained where it was first used |
 | [docs/sprints/](docs/sprints/) | One page per sprint |
 | [docs/drills/](docs/drills/) | Bugs planted on purpose, and how they were traced |
 | [crates/sim](crates/sim) | The simulator |
 | [crates/raft](crates/raft) | The Raft algorithm |
+| [crates/kv](crates/kv) | The database, and its clients |
 | [crates/cli](crates/cli) | The `faultline` command |
 
 The backlog lives in GitHub issues, and nowhere else.
