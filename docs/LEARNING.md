@@ -329,3 +329,28 @@ servers have it on disk. A change that never got that far may disappear, so a cl
 
 **A test needs to be able to fail.** The check for lost data came first, and was run against a leader that confirmed
 changes without copying them. Only then was it worth trusting.
+
+## FL-302: `set` and `get`
+
+**Implementing a trait for every type that fits:** `impl<T: Clone + Debug + PartialEq> Command for T {}` says that anything
+that can be copied, printed and compared counts as a `Command`. TypeScript does this for every interface, because it
+only looks at the shape. In Rust you have to say so.
+
+**`VecDeque`** is a list that's fast at both ends. A client uses it as a queue. In JavaScript you'd use an array with
+`push` and `shift`.
+
+**Build profiles:** `[profile.test]` in `Cargo.toml` sets how hard the compiler works on speed. Without optimisation, code
+compiles fast and runs slowly. `cargo build --release` is the other extreme.
+
+### The systems ideas
+
+**A state machine:** the data depends only on which requests were carried out, and in what order. So copying the order
+is enough to copy the data.
+
+**A stale read** is an old value, returned by a server that doesn't know it's behind. It's common in web apps too: a
+database replica or a cache can lag, so a user saves something, reloads, and sees the old version.
+
+**Idempotent requests:** the client gives each request a number, and the server remembers the answer. Sending it again is
+then harmless. This is what Stripe's `idempotencyKey` does.
+
+**Linearizable:** many servers that behave, from outside, like a single one that never fails.

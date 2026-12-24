@@ -1,5 +1,10 @@
 use super::*;
 
+type Raft = super::Raft<String>;
+type Message = super::Message<String>;
+type Saved = super::Saved<String>;
+type LogEntry = super::LogEntry<String>;
+
 const A: NodeId = NodeId(0);
 const B: NodeId = NodeId(1);
 const C: NodeId = NodeId(2);
@@ -70,7 +75,7 @@ fn at(term: Term, index: Index) -> Position {
 }
 
 fn entry(term: Term, name: &str) -> LogEntry {
-    let command = Command(name.to_string());
+    let command = name.to_string();
     LogEntry { term, command }
 }
 
@@ -97,7 +102,7 @@ fn a_new_server_waits_for_a_leader() {
     let mut server = server();
 
     assert_eq!(server.handle(Event::Started), vec![wait_for_leader()]);
-    assert_eq!(server.role(), &Role::Follower);
+    assert_eq!(server.role(), &Role::Follower { leader: None });
     assert_eq!(server.term(), 0);
 }
 
@@ -294,7 +299,7 @@ fn a_candidate_gives_way_to_a_leader_of_its_own_term() {
             )
         ]
     );
-    assert_eq!(server.role(), &Role::Follower);
+    assert_eq!(server.role(), &Role::Follower { leader: Some(B) });
     assert_eq!(
         server.voted_for(),
         Some(A),
@@ -315,7 +320,7 @@ fn a_leader_that_sees_a_newer_term_steps_down_and_waits() {
         },
     );
 
-    assert_eq!(server.role(), &Role::Follower);
+    assert_eq!(server.role(), &Role::Follower { leader: None });
     assert_eq!(server.term(), 2);
     assert_eq!(actions, vec![save(2, None), wait_for_leader()]);
 }
@@ -331,7 +336,7 @@ fn a_heartbeat_from_an_older_term_is_ignored() {
 
 #[test]
 fn a_server_on_its_own_elects_itself() {
-    let mut server = cluster(1).swap_remove(0);
+    let mut server = cluster::<String>(1).swap_remove(0);
     server.handle(Event::Woke);
 
     assert!(server.is_leader());
@@ -342,7 +347,7 @@ fn a_restarted_server_remembers_its_term_and_vote_but_not_its_role() {
     let leader = leader();
     let mut restarted = leader.restart(leader.saved.clone());
 
-    assert_eq!(restarted.role(), &Role::Follower);
+    assert_eq!(restarted.role(), &Role::Follower { leader: None });
     assert_eq!(restarted.term(), 1);
     assert_eq!(restarted.voted_for(), Some(A));
 
@@ -376,7 +381,7 @@ fn an_up_to_date_log_is_needed_to_win_a_vote() {
 fn a_change_is_saved_and_sent_to_every_server() {
     let mut server = leader();
 
-    let actions = server.handle(Event::Requested(Command("a".to_string())));
+    let actions = server.handle(Event::Requested("a".to_string()));
 
     let log = vec![entry(1, "a")];
     let message = append(1, at(0, 0), &log, 0);
@@ -399,7 +404,7 @@ fn a_change_is_saved_and_sent_to_every_server() {
 #[test]
 fn a_server_that_does_not_lead_adds_nothing() {
     for mut server in [server(), candidate()] {
-        let actions = server.handle(Event::Requested(Command("a".to_string())));
+        let actions = server.handle(Event::Requested("a".to_string()));
         assert_eq!(actions, vec![]);
         assert_eq!(server.log(), []);
     }
@@ -412,7 +417,7 @@ fn a_change_is_confirmed_once_more_than_half_have_it() {
     let (term, granted) = (1, true);
     receive(&mut server, B, Message::Vote { term, granted });
     receive(&mut server, C, Message::Vote { term, granted });
-    server.handle(Event::Requested(Command("a".to_string())));
+    server.handle(Event::Requested("a".to_string()));
 
     let accepted = Message::Accepted { term, matched: 1 };
     receive(&mut server, B, accepted.clone());
@@ -425,8 +430,8 @@ fn a_change_is_confirmed_once_more_than_half_have_it() {
 #[test]
 fn an_older_answer_does_not_undo_a_newer_one() {
     let mut server = leader();
-    server.handle(Event::Requested(Command("a".to_string())));
-    server.handle(Event::Requested(Command("b".to_string())));
+    server.handle(Event::Requested("a".to_string()));
+    server.handle(Event::Requested("b".to_string()));
 
     for matched in [2, 0] {
         receive(&mut server, B, Message::Accepted { term: 1, matched });
@@ -451,7 +456,7 @@ fn an_entry_from_an_earlier_term_is_confirmed_only_along_with_a_newer_one() {
         "2 of 3 have it, but that's not enough"
     );
 
-    server.handle(Event::Requested(Command("new".to_string())));
+    server.handle(Event::Requested("new".to_string()));
     let matched = 2;
     receive(&mut server, B, Message::Accepted { term: 2, matched });
     assert_eq!(server.committed(), 2);

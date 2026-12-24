@@ -2,15 +2,14 @@
 
 use std::time::Duration;
 
-use faultline_raft::{Command, Raft};
 use faultline_sim::network::NetworkConfig;
 use faultline_sim::node::NodeId;
 use faultline_sim::rng::Rng;
 
-use crate::checked::{Checked, healthy, seconds};
+use crate::checked::{Checked, Command, Raft, healthy, seconds};
 
 fn change(number: u64) -> Command {
-    Command(format!("set x {number}"))
+    format!("set x {number}")
 }
 
 /// Returns the changes that a server knows are confirmed, in order.

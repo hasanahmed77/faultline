@@ -1,7 +1,7 @@
 # Raft: the rules, and how we check them
 
 Raft keeps several servers in agreement. We follow the [Raft paper](https://raft.github.io/raft.pdf) and build
-it in parts. **Leader election and copying changes work.** Answering clients comes next.
+it in parts. **Leader election and copying changes work.** [KV.md](KV.md) explains the database on top.
 
 ## Leader election in short
 
@@ -81,9 +81,6 @@ so the tests give the cluster a fixed amount of simulated time to settle.
 | Election timeout | random, 1 to 2 s | If all servers waited equally long, they'd all stand at once and split the vote |
 
 ## Not built yet
-
-Clients aren't told when their change is confirmed, and can't read anything back (FL-302). After an election,
-changes from earlier terms wait for the next new change before they're confirmed. That needs solving there too.
 
 The whole log is saved again for every change, and never gets shorter. The storage part of M2 has to fix the first.
 
