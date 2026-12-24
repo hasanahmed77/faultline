@@ -121,6 +121,7 @@ struct Burst {
 
 impl Node for Burst {
     type Message = u32;
+    type Request = ();
     type Saved = ();
 
     fn handle(&mut self, event: Event<u32>) -> Vec<Action<u32>> {
@@ -177,6 +178,7 @@ struct Sleeper {
 
 impl Node for Sleeper {
     type Message = ();
+    type Request = ();
     type Saved = ();
 
     fn handle(&mut self, event: Event<()>) -> Vec<Action<()>> {
@@ -239,6 +241,7 @@ struct Counter(u32);
 
 impl Node for Counter {
     type Message = ();
+    type Request = ();
     type Saved = u32;
 
     fn handle(&mut self, event: Event<()>) -> Vec<Action<(), u32>> {

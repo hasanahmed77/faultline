@@ -15,13 +15,15 @@ impl fmt::Display for NodeId {
 
 /// Something that happens to a node.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Event<M> {
+pub enum Event<M, R = ()> {
     /// The node has just started, or restarted after a crash.
     Started,
     /// A message arrived.
     Received { from: NodeId, message: M },
     /// The node's alarm went off.
     Woke,
+    /// Someone outside the group, such as a client, asked for something.
+    Requested(R),
 }
 
 /// Something a node wants done. The simulator decides whether and when it really happens.
@@ -50,11 +52,17 @@ pub trait Node {
     /// The messages that these nodes send each other. They are copied into the trace of the run.
     type Message: Clone + fmt::Debug;
 
+    /// What clients can ask of a node. Use `()` if they can't ask for anything.
+    type Request: Clone + fmt::Debug;
+
     /// What a node keeps on disk. The default is an empty disk.
     type Saved: Clone + fmt::Debug + Default;
 
     /// Reacts to one event and returns what the node wants done, in order.
-    fn handle(&mut self, event: Event<Self::Message>) -> Vec<Action<Self::Message, Self::Saved>>;
+    fn handle(
+        &mut self,
+        event: Event<Self::Message, Self::Request>,
+    ) -> Vec<Action<Self::Message, Self::Saved>>;
 
     /// Returns this node as it is after a crash: everything forgotten except what was saved.
     fn restart(&self, saved: Self::Saved) -> Self;

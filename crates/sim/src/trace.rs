@@ -8,16 +8,16 @@ use crate::node::{Event, NodeId};
 
 /// One thing that happened, and when.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Entry<M, S = ()> {
+pub struct Entry<M, S = (), R = ()> {
     pub time: Duration,
-    pub record: Record<M, S>,
+    pub record: Record<M, S, R>,
 }
 
 /// The kinds of thing that a trace records.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Record<M, S = ()> {
+pub enum Record<M, S = (), R = ()> {
     /// A node was given an event.
-    Handled { node: NodeId, event: Event<M> },
+    Handled { node: NodeId, event: Event<M, R> },
     /// A node sent a message, and the network decided what would become of it.
     Sent {
         from: NodeId,
@@ -32,14 +32,14 @@ pub enum Record<M, S = ()> {
     /// A crashed node started again.
     Restarted(NodeId),
     /// Something happened to a node that was down, so it never noticed.
-    Missed { node: NodeId, event: Event<M> },
+    Missed { node: NodeId, event: Event<M, R> },
     /// The link between two nodes was cut.
     LinkCut(NodeId, NodeId),
     /// The link between two nodes was restored.
     LinkRestored(NodeId, NodeId),
 }
 
-impl<M: fmt::Debug, S: fmt::Debug> fmt::Display for Entry<M, S> {
+impl<M: fmt::Debug, S: fmt::Debug, R: fmt::Debug> fmt::Display for Entry<M, S, R> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         // Times are printed in full. Rounding would make two different runs look the same.
         let (seconds, nanos) = (self.time.as_secs(), self.time.subsec_nanos());
@@ -47,12 +47,13 @@ impl<M: fmt::Debug, S: fmt::Debug> fmt::Display for Entry<M, S> {
     }
 }
 
-impl<M: fmt::Debug, S: fmt::Debug> fmt::Display for Record<M, S> {
+impl<M: fmt::Debug, S: fmt::Debug, R: fmt::Debug> fmt::Display for Record<M, S, R> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Record::Handled { node, event } => match event {
                 Event::Started => write!(f, "{node} started"),
                 Event::Woke => write!(f, "{node} woke up"),
+                Event::Requested(request) => write!(f, "{node} was asked for {request:?}"),
                 Event::Received { from, message } => {
                     write!(f, "{node} received {message:?} from {from}")
                 }

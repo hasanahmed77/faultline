@@ -13,10 +13,10 @@ use crate::trace::{Entry, Record};
 pub struct Simulation<N: Node> {
     nodes: Vec<N>,
     network: Network,
-    queue: EventQueue<Pending<N::Message>>,
+    queue: EventQueue<Pending<N::Message, N::Request>>,
     timer_rng: Rng,
     machines: Vec<Machine<N::Saved>>,
-    trace: Vec<Entry<N::Message, N::Saved>>,
+    trace: Vec<Entry<N::Message, N::Saved, N::Request>>,
 }
 
 /// The computer that a node runs on.
@@ -32,8 +32,8 @@ struct Machine<S> {
 
 /// Something waiting in the queue.
 #[derive(Debug)]
-enum Pending<M> {
-    Event { node: NodeId, event: Event<M> },
+enum Pending<M, R> {
+    Event { node: NodeId, event: Event<M, R> },
     Alarm { node: NodeId, setting: u64 },
 }
 
@@ -116,8 +116,15 @@ impl<N: Node> Simulation<N> {
     }
 
     /// Returns everything that has happened so far, in order.
-    pub fn trace(&self) -> &[Entry<N::Message, N::Saved>] {
+    pub fn trace(&self) -> &[Entry<N::Message, N::Saved, N::Request>] {
         &self.trace
+    }
+
+    /// Asks a node for something, as a client would. The request arrives at once, unless the node is down.
+    pub fn request(&mut self, node: NodeId, request: N::Request) {
+        let event = Event::Requested(request);
+        self.queue
+            .schedule(Duration::ZERO, Pending::Event { node, event });
     }
 
     /// Cuts the link between two nodes. See [`Network::cut`].
@@ -172,12 +179,12 @@ impl<N: Node> Simulation<N> {
             .schedule(Duration::ZERO, Pending::Event { node: id, event });
     }
 
-    fn record(&mut self, record: Record<N::Message, N::Saved>) {
+    fn record(&mut self, record: Record<N::Message, N::Saved, N::Request>) {
         let time = self.queue.now();
         self.trace.push(Entry { time, record });
     }
 
-    fn handle(&mut self, id: NodeId, event: Event<N::Message>) {
+    fn handle(&mut self, id: NodeId, event: Event<N::Message, N::Request>) {
         if self.machines[id.0 as usize].is_down {
             self.record(Record::Missed { node: id, event });
             return;

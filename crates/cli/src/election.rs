@@ -72,7 +72,7 @@ impl<W: Write> Story<W> {
             let role = match server.role() {
                 Role::Follower => "follower",
                 Role::Candidate { .. } => "asking for votes",
-                Role::Leader => "LEADER",
+                Role::Leader { .. } => "LEADER",
             };
             let (id, term) = (server.id(), server.term());
             writeln!(self.output, "  {id}: {role}, term {term}")?;

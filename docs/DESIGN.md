@@ -106,6 +106,16 @@ but would hide the worst kind of bug: answering first and saving second.
 **A crashed node is rebuilt from its saved state alone (FL-202).** Each kind of node says how, by making a fresh
 copy of itself. The other choice, clearing fields one by one, makes it easy to forget one.
 
+**A client's request is an event of its own (FL-301).** Treating it as a message between servers would need a made-up
+sender, and nothing would stop a server from sending one. Each kind of node says what can be asked of it.
+
+**Raft copies changes without looking inside them (FL-301).** A change is only text to Raft. What `set` means belongs to
+the part that holds the data, so either can change without the other.
+
+**A leader sends everything a server hasn't accepted, every time (FL-301).** Keeping track of what's already on its way
+would send less, but needs its own handling of lost messages. Repeats do no harm, because adding an entry twice
+changes nothing.
+
 ## Open
 
 None right now.
