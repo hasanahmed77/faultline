@@ -20,14 +20,27 @@ The tests check these after every single event, over many seeds with random faul
 |---|---|
 | **Never two leaders in one term**, even at different times | Two leaders could give one place in the list to two different changes |
 | **A server's term never goes down** | Old messages could come back to life |
-| **A server never changes its vote within a term** | It could help elect two leaders |
+| **A server never votes for two servers in one term**, going by the votes it really sent | It could help elect two leaders |
 
 An old leader may still *believe* it leads for a while after a newer one is elected. That's allowed: its term is
 older, and it can't get more than half the servers to accept anything.
 
+## What a server must remember
+
+A crash wipes a server's memory. Only two things are saved to disk, and they are saved **before** the server
+answers anyone:
+
+- **its term**, or it could act on messages from the past;
+- **its vote**, or it could vote again in the same term.
+
+Being leader isn't saved. A restarted server is always a follower.
+
+We planted a bug that forgets the vote. Seed 107 then gave two leaders in term 16: a server voted for one
+candidate, crashed, came back, and voted for the other.
+
 ## Things that should happen eventually
 
-Once the network is healthy again, all servers agree on one leader. This can't be checked after every event,
+Once every server is up and the network is healthy, all servers agree on one leader. This can't be checked after every event,
 so the tests give the cluster a fixed amount of simulated time to settle.
 
 ## Timing
@@ -39,5 +52,8 @@ so the tests give the cluster a fixed amount of simulated time to settle.
 
 ## Not built yet
 
-Servers can't crash yet, so nothing is saved to disk (FL-202). There is no data to copy, so a server votes
-without checking whether the candidate's data is up to date. Copying data will need that check.
+There is no data to copy, so a server votes without checking whether the candidate's data is up to date. Copying
+data will need that check.
+
+A simulated save either happens completely or not at all. Real disks can stop halfway through a write, and
+the storage part of M2 has to deal with that.

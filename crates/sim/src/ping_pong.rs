@@ -45,6 +45,7 @@ impl PingPong {
 
 impl Node for PingPong {
     type Message = Message;
+    type Saved = ();
 
     fn handle(&mut self, event: Event<Message>) -> Vec<Action<Message>> {
         match event {
@@ -73,6 +74,10 @@ impl Node for PingPong {
                 vec![]
             }
         }
+    }
+
+    fn restart(&self, (): ()) -> Self {
+        Self::new(self.peer)
     }
 }
 

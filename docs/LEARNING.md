@@ -276,3 +276,26 @@ such as electing a leader. It can only be promised once the network is working w
 
 **An old leader can still think it's in charge.** It can't know that it was replaced until it hears from someone.
 That's harmless, because it can't reach a majority. When it sees a higher term, it steps down.
+
+## FL-202: crashes and restarts
+
+**Struct update syntax:** `Self { saved, ..Self::new(id, peers) }` means "set `saved`, and take everything else from
+this fresh one". It's `{ ...fresh, saved }` in JavaScript. We use it to rebuild a server after a crash.
+
+**A default type parameter:** `Action<M, S = ()>` means that `S` can be left out. TypeScript has the same thing.
+**`()`** is Rust's "nothing here" value, a bit like `void`. Ping-pong servers save nothing, so theirs is `()`.
+
+**`Default`** gives a type a starting value. An empty disk is just `Saved::default()`.
+
+### The systems ideas
+
+**Memory and disk:** memory is fast but vanishes in a crash. A disk is slower but survives. Every database is
+careful about what is in which.
+
+**Save before you answer.** Once you've told someone something, they'll act on it. If you then crash and forget,
+you've broken a promise you don't know you made. So write it down first, and answer second. A database that says
+"saved" has to follow the same rule.
+
+**A crash can come at any point,** even between two lines of code. The question to ask of any code that saves and
+sends is "what if it stops right here?" The same question comes up in web apps: what if the payment goes through,
+and the server dies before it records the order?

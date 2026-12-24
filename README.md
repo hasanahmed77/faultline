@@ -6,7 +6,7 @@ Every server, network link, disk and clock runs inside one program, driven by on
 fails, the same seed replays exactly the same failure.
 
 > **Status: early.** The simulator works, and any run can be replayed from its seed. Servers can elect a
-> leader with Raft and replace it when it's cut off. They don't store any data yet.
+> leader with Raft and replace it when it crashes or is cut off. They don't store any data yet.
 
 ## Run it
 

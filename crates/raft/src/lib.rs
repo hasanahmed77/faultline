@@ -40,6 +40,15 @@ impl Message {
     }
 }
 
+/// What a server must never forget, even in a crash.
+///
+/// A server that forgot its vote could vote again in the same term, and help elect two leaders.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Saved {
+    pub term: Term,
+    pub voted_for: Option<NodeId>,
+}
+
 /// What a server is doing at the moment.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Role {
@@ -56,8 +65,7 @@ pub enum Role {
 pub struct Raft {
     id: NodeId,
     peers: Vec<NodeId>,
-    term: Term,
-    voted_for: Option<NodeId>,
+    saved: Saved,
     role: Role,
 }
 
@@ -77,8 +85,7 @@ impl Raft {
         Self {
             id,
             peers,
-            term: 0,
-            voted_for: None,
+            saved: Saved::default(),
             role: Role::Follower,
         }
     }
@@ -88,12 +95,12 @@ impl Raft {
     }
 
     pub fn term(&self) -> Term {
-        self.term
+        self.saved.term
     }
 
     /// Returns who this server voted for in its current term.
     pub fn voted_for(&self) -> Option<NodeId> {
-        self.voted_for
+        self.saved.voted_for
     }
 
     pub fn role(&self) -> &Role {
@@ -104,21 +111,31 @@ impl Raft {
         self.role == Role::Leader
     }
 
-    fn receive(&mut self, from: NodeId, message: Message) -> Vec<Action<Message>> {
+    fn react(&mut self, event: Event<Message>) -> Vec<Action<Message, Saved>> {
+        match event {
+            Event::Started => vec![wait_for_leader()],
+            Event::Woke if self.is_leader() => self.send_heartbeats(),
+            Event::Woke => self.stand_for_election(),
+            Event::Received { from, message } => self.receive(from, message),
+        }
+    }
+
+    fn receive(&mut self, from: NodeId, message: Message) -> Vec<Action<Message, Saved>> {
         let mut actions = Vec::new();
-        if message.term() > self.term {
+        if message.term() > self.saved.term {
             actions.extend(self.move_to_term(message.term()));
         }
-        let is_current = message.term() == self.term;
+        let is_current = message.term() == self.saved.term;
 
         match message {
             Message::RequestVote { .. } => {
-                let granted = is_current && self.voted_for.is_none_or(|choice| choice == from);
+                let granted =
+                    is_current && self.saved.voted_for.is_none_or(|choice| choice == from);
                 if granted {
-                    self.voted_for = Some(from);
+                    self.saved.voted_for = Some(from);
                     actions.push(wait_for_leader());
                 }
-                let term = self.term;
+                let term = self.saved.term;
                 actions.push(Action::Send {
                     to: from,
                     message: Message::Vote { term, granted },
@@ -140,31 +157,33 @@ impl Raft {
     }
 
     /// Joins a newer term, as a follower that hasn't voted in it.
-    fn move_to_term(&mut self, term: Term) -> Option<Action<Message>> {
+    fn move_to_term(&mut self, term: Term) -> Option<Action<Message, Saved>> {
         let was_leader = self.is_leader();
-        self.term = term;
-        self.voted_for = None;
+        self.saved.term = term;
+        self.saved.voted_for = None;
         self.role = Role::Follower;
         // A leader's alarm is set for its next heartbeat, which is far too soon to stand again. The
         // others are already waiting for a leader, and news of a term isn't a sign of one.
         was_leader.then(wait_for_leader)
     }
 
-    fn stand_for_election(&mut self) -> Vec<Action<Message>> {
-        self.term += 1;
-        self.voted_for = Some(self.id);
+    fn stand_for_election(&mut self) -> Vec<Action<Message, Saved>> {
+        self.saved.term += 1;
+        self.saved.voted_for = Some(self.id);
         self.role = Role::Candidate {
             votes: BTreeSet::new(),
         };
 
         let mut actions = vec![wait_for_leader()];
-        actions.extend(self.send_to_all(Message::RequestVote { term: self.term }));
+        actions.extend(self.send_to_all(Message::RequestVote {
+            term: self.saved.term,
+        }));
         actions.extend(self.count_vote(self.id));
         actions
     }
 
     /// Counts a vote for this server, which becomes leader if it now has enough.
-    fn count_vote(&mut self, voter: NodeId) -> Vec<Action<Message>> {
+    fn count_vote(&mut self, voter: NodeId) -> Vec<Action<Message, Saved>> {
         let cluster_size = self.peers.len() + 1;
         let Role::Candidate { votes } = &mut self.role else {
             return Vec::new(); // Already elected, or no longer standing.
@@ -177,13 +196,15 @@ impl Raft {
         self.send_heartbeats()
     }
 
-    fn send_heartbeats(&self) -> Vec<Action<Message>> {
-        let mut actions = self.send_to_all(Message::Heartbeat { term: self.term });
+    fn send_heartbeats(&self) -> Vec<Action<Message, Saved>> {
+        let mut actions = self.send_to_all(Message::Heartbeat {
+            term: self.saved.term,
+        });
         actions.push(Action::WakeAfter(HEARTBEAT_INTERVAL));
         actions
     }
 
-    fn send_to_all(&self, message: Message) -> Vec<Action<Message>> {
+    fn send_to_all(&self, message: Message) -> Vec<Action<Message, Saved>> {
         self.peers
             .iter()
             .map(|&to| Action::Send { to, message })
@@ -193,19 +214,29 @@ impl Raft {
 
 impl Node for Raft {
     type Message = Message;
+    type Saved = Saved;
 
-    fn handle(&mut self, event: Event<Message>) -> Vec<Action<Message>> {
-        match event {
-            Event::Started => vec![wait_for_leader()],
-            Event::Woke if self.is_leader() => self.send_heartbeats(),
-            Event::Woke => self.stand_for_election(),
-            Event::Received { from, message } => self.receive(from, message),
+    fn handle(&mut self, event: Event<Message>) -> Vec<Action<Message, Saved>> {
+        let before = self.saved;
+        let mut actions = self.react(event);
+        // Save before anything else. If a server answered first and then crashed, others would act on a
+        // promise that it no longer remembers.
+        if self.saved != before {
+            actions.insert(0, Action::Save(self.saved));
+        }
+        actions
+    }
+
+    fn restart(&self, saved: Saved) -> Self {
+        Self {
+            saved,
+            ..Self::new(self.id, self.peers.clone())
         }
     }
 }
 
 /// Gives a leader time to be heard from. The random part stops all servers from standing at once.
-fn wait_for_leader() -> Action<Message> {
+fn wait_for_leader() -> Action<Message, Saved> {
     Action::WakeBetween(MIN_ELECTION_TIMEOUT, MAX_ELECTION_TIMEOUT)
 }
 
