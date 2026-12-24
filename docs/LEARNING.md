@@ -299,3 +299,11 @@ you've broken a promise you don't know you made. So write it down first, and ans
 **A crash can come at any point,** even between two lines of code. The question to ask of any code that saves and
 sends is "what if it stops right here?" The same question comes up in web apps: what if the payment goes through,
 and the server dies before it records the order?
+
+## FL-203: watching an election
+
+No new Rust ideas. One systems idea:
+
+**Failure detection:** nobody is told that a server has crashed. The others only notice that it has gone quiet, so
+there is always a gap with no leader. A shorter wait makes the gap smaller, but a slow network then looks like a
+crash, and causes elections nobody needed. Every system that replaces failed servers makes this trade.

@@ -1,15 +1,25 @@
 //! Turns the words typed after `faultline` into a command.
 
 pub const HELP: &str = "\
-Runs a simulation of two servers on a bad network, and prints everything that happens.
+Runs simulations of servers on a bad network.
 The same options always give exactly the same run.
 
-Usage: faultline run [options]
+Usage: faultline <command> [options]
 
-Options:
+Commands:
+  election   Watch servers elect a leader, lose it in a crash, and elect another
+  run        Print every message between two servers that ping each other
+
+Options for election:
+  --seed <number>      Decides everything left to chance (default: 1)
+  --loss <percent>     How many messages in 100 are lost, 0 to 100 (default: 5)
+  --servers <number>   How many servers there are, 3 to 9 (default: 5)
+
+Options for run:
   --seed <number>      Decides everything left to chance (default: 1)
   --loss <percent>     How many messages in 100 are lost, 0 to 100 (default: 20)
   --seconds <number>   How much simulated time to run, 1 to 3600 (default: 5)
+
   -h, --help           Show this help
 ";
 
@@ -17,6 +27,7 @@ Options:
 pub enum Command {
     Help,
     Run(RunOptions),
+    Election(ElectionOptions),
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -36,16 +47,50 @@ impl Default for RunOptions {
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub struct ElectionOptions {
+    pub seed: u64,
+    pub loss_percent: u64,
+    pub servers: u32,
+}
+
+impl Default for ElectionOptions {
+    fn default() -> Self {
+        Self {
+            seed: 1,
+            loss_percent: 5,
+            servers: 5,
+        }
+    }
+}
+
 /// Reads a command, or explains what is wrong with it.
 pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, String> {
     let mut args = args.into_iter();
     match args.next().as_deref() {
-        None => return Err("no command given".to_string()),
-        Some("-h" | "--help") => return Ok(Command::Help),
-        Some("run") => {}
-        Some(other) => return Err(format!("unknown command '{other}'")),
+        None => Err("no command given".to_string()),
+        Some("-h" | "--help") => Ok(Command::Help),
+        Some("election") => parse_election(args),
+        Some("run") => parse_run(args),
+        Some(other) => Err(format!("unknown command '{other}'")),
     }
+}
 
+fn parse_election(mut args: impl Iterator<Item = String>) -> Result<Command, String> {
+    let mut options = ElectionOptions::default();
+    while let Some(name) = args.next() {
+        match name.as_str() {
+            "-h" | "--help" => return Ok(Command::Help),
+            "--seed" => options.seed = number(&name, args.next(), 0, u64::MAX)?,
+            "--loss" => options.loss_percent = number(&name, args.next(), 0, 100)?,
+            "--servers" => options.servers = number(&name, args.next(), 3, 9)? as u32,
+            _ => return Err(format!("unknown option '{name}'")),
+        }
+    }
+    Ok(Command::Election(options))
+}
+
+fn parse_run(mut args: impl Iterator<Item = String>) -> Result<Command, String> {
     let mut options = RunOptions::default();
     while let Some(name) = args.next() {
         match name.as_str() {
@@ -101,6 +146,26 @@ mod tests {
     }
 
     #[test]
+    fn election_has_its_own_options() {
+        assert_eq!(
+            parse_words("election"),
+            Ok(Command::Election(ElectionOptions {
+                seed: 1,
+                loss_percent: 5,
+                servers: 5,
+            }))
+        );
+        assert_eq!(
+            parse_words("election --servers 9 --seed 7 --loss 0"),
+            Ok(Command::Election(ElectionOptions {
+                seed: 7,
+                loss_percent: 0,
+                servers: 9,
+            }))
+        );
+    }
+
+    #[test]
     fn the_largest_and_smallest_values_are_accepted() {
         for line in [
             "run --seed 0 --loss 100 --seconds 3600",
@@ -112,7 +177,13 @@ mod tests {
 
     #[test]
     fn help_can_be_asked_for_anywhere() {
-        for line in ["--help", "-h", "run --help", "run --seed 3 -h"] {
+        for line in [
+            "--help",
+            "-h",
+            "run --help",
+            "run --seed 3 -h",
+            "election -h",
+        ] {
             assert_eq!(parse_words(line), Ok(Command::Help), "{line}");
         }
     }
@@ -124,6 +195,16 @@ mod tests {
             ("fly", "unknown command 'fly'"),
             ("run --speed 3", "unknown option '--speed'"),
             ("run --seed", "--seed needs a value"),
+            ("run --servers 3", "unknown option '--servers'"),
+            ("election --seconds 3", "unknown option '--seconds'"),
+            (
+                "election --servers 2",
+                "--servers must be a whole number from 3 to 9, not '2'",
+            ),
+            (
+                "election --servers 10",
+                "--servers must be a whole number from 3 to 9, not '10'",
+            ),
             (
                 "run --loss 101",
                 "--loss must be a whole number from 0 to 100, not '101'",

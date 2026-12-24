@@ -12,33 +12,48 @@ fails, the same seed replays exactly the same failure.
 
 Needs Rust 1.93 or newer.
 
+Watch five servers elect a leader, lose it in a crash, and elect another:
+
 ```bash
-cargo run -- run --seed 48213 --loss 30 --seconds 1
+cargo run -- election --seed 48213
 ```
 
 ```text
-    0.000000000 s  server 0 started
-    0.000000000 s  server 0 sent Ping(1) to server 1 (LOST)
-    0.000000000 s  server 1 started
-    0.000000000 s  server 1 sent Ping(1) to server 0 (takes 139.915488ms)
-    0.139915488 s  server 0 received Ping(1) from server 1
-    0.139915488 s  server 0 sent Pong(1) to server 1 (takes 129.683155ms)
-    0.269598643 s  server 1 received Pong(1) from server 0
-    1.000000000 s  server 0 woke up
-    1.000000000 s  server 0 sent Ping(2) to server 1 (takes 178.192607ms)
-    1.000000000 s  server 1 woke up
-    1.000000000 s  server 1 sent Ping(2) to server 0 (takes 196.151778ms)
+  1.462 s  server 3 asks for votes in term 1
+  1.473 s  server 1 votes for server 3 in term 1
+  1.491 s  server 4 votes for server 3 in term 1
+  1.494 s  server 2 votes for server 3 in term 1
+  1.499 s  server 0 votes for server 3 in term 1
+  1.506 s  server 3 is the LEADER of term 1
 
-server 0: 2 pings sent, 0 answered
-server 1: 2 pings sent, 1 answered
+  3.506 s  server 3 CRASHED
+  4.553 s  server 4 asks for votes in term 2
+  4.569 s  server 0 votes for server 4 in term 2
+  4.575 s  server 1 votes for server 4 in term 2
+  4.593 s  server 2 votes for server 4 in term 2
+  4.607 s  server 4 is the LEADER of term 2
 
-To see this run again: faultline run --seed 48213 --loss 30 --seconds 1
+  6.607 s  server 3 restarted
+  6.652 s  server 3 joins term 2
+
+At the end:
+  server 0: follower, term 2
+  server 1: follower, term 2
+  server 2: follower, term 2
+  server 3: follower, term 2
+  server 4: LEADER, term 2
+
+server 4 replaced server 3, and leads term 2.
+There was no leader for 1.100 s. A crashed leader can't say goodbye, so the others
+ask for votes 1 to 2 s after they last heard from it. Lost or split votes add more.
+
+To see this run again: faultline election --seed 48213 --loss 5 --servers 5
 ```
 
 The same command prints exactly the same thing every time. `cargo run -- --help` lists the options.
 
 ```bash
-cargo run --example election       # five servers elect a leader, lose it and elect another
+cargo run -- run --seed 48213      # every message between two servers on a bad network
 cargo run --example ping_pong      # what happens when the link is cut and restored
 cargo run --example event_order    # events coming out in time order
 cargo test                         # every check

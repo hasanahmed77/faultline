@@ -1,6 +1,7 @@
 //! The `faultline` command. Run `faultline --help` to see what it does.
 
 mod args;
+mod election;
 
 use std::io::{self, BufWriter, ErrorKind, Write};
 use std::process::ExitCode;
@@ -32,6 +33,7 @@ fn main() -> ExitCode {
     let result = match command {
         Command::Help => print_help(output),
         Command::Run(options) => run(&options, output),
+        Command::Election(options) => election::run(&options, output),
     };
 
     match result {
