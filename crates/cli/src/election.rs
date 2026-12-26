@@ -3,7 +3,7 @@
 use std::io::{self, Write};
 use std::time::Duration;
 
-use crate::args::ElectionOptions;
+use crate::args::ClusterOptions;
 use faultline_raft::{MAX_ELECTION_TIMEOUT, MIN_ELECTION_TIMEOUT, Raft, Role, Term, cluster};
 use faultline_sim::network::NetworkConfig;
 use faultline_sim::node::NodeId;
@@ -15,7 +15,7 @@ const PATIENCE: Duration = Duration::from_secs(60);
 /// How long to watch the cluster between one part of the story and the next.
 const PAUSE: Duration = Duration::from_secs(2);
 
-pub fn run(options: &ElectionOptions, mut output: impl Write) -> io::Result<()> {
+pub fn run(options: &ClusterOptions, mut output: impl Write) -> io::Result<()> {
     let config = NetworkConfig {
         min_delay: Duration::from_millis(10),
         max_delay: Duration::from_millis(50),

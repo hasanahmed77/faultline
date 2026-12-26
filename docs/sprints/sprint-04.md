@@ -15,8 +15,16 @@ written first, and is tried against bugs planted on purpose.
 
 ## Review
 
-_Filled in at the end: what was shown, and what was learned._
+**Goal met.** `faultline database` saves a value, crashes the server that saved it the moment the client hears "saved",
+and reads the value back from the next leader. All three stories are done, 12 points.
+
+No confirmed change was lost in 2,000 runs of Raft under attack, and about 71,000 client operations always fitted one
+consistent history. This is evidence, not proof: the attacks only find what they can reach.
 
 ## Retrospective
 
-_Keep one thing, change one thing, try one thing._
+- **Keep:** writing the check first, and running it against something broken before trusting it.
+- **Change:** look at *which* test catches a planted bug, not only whether one does. That showed that the first attack
+  never reached the trap in Figure 8, and that the test for old values wasn't testing them.
+- **Try:** compare the number of tests before and after each story. A new crate that wasn't in the workspace passed
+  "all tests" without being compiled.
