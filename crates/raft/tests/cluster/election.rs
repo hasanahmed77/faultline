@@ -9,6 +9,7 @@ use faultline_sim::seeds::seeds;
 use faultline_sim::trace::Record;
 
 use crate::checked::{Checked, Raft, healthy, seconds};
+use crate::replication::change;
 
 #[test]
 fn a_healthy_cluster_elects_one_leader_and_keeps_it() {
@@ -138,6 +139,7 @@ fn the_rules_hold_through_random_faults_and_the_cluster_recovers() {
 #[test]
 fn the_rules_hold_when_messages_are_very_late() {
     let mut elections = 0;
+    let mut confirmed = 0;
     for seed in seeds(0..500) {
         let config = NetworkConfig {
             min_delay: Duration::ZERO,
@@ -145,10 +147,21 @@ fn the_rules_hold_when_messages_are_very_late() {
             loss_percent: 10,
         };
         let mut cluster = Checked::new(seed, 3 + (seed % 3) as u32, config);
+        for number in 0..120 {
+            cluster.run_until(seconds(number));
+            let nodes = cluster.simulation.nodes().iter();
+            let leaders = nodes.filter(|server| server.is_leader());
+            let leaders: Vec<_> = leaders.map(|server| server.id()).collect();
+            for leader in leaders {
+                cluster.simulation.request(leader, change(number));
+            }
+        }
         cluster.run_until(seconds(120));
         elections += cluster.leaders.len();
+        confirmed += cluster.confirmed.len();
     }
     assert!(elections > 500, "only {elections} elections in 500 runs");
+    assert!(confirmed > 500, "only {confirmed} confirmed in 500 runs");
 }
 
 /// Servers keep crashing in the middle of answering, and come straight back while candidates are still

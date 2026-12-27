@@ -462,3 +462,17 @@ same way?".
 shortened. Actions in Redux are the same idea, and it's why Redux can replay what a user did.
 
 **Delta debugging:** find what causes a failure by leaving things out. `git bisect` does this with commits.
+
+## FL-503: planted bugs
+
+No new Rust this time.
+
+### The systems ideas
+
+**Mutation testing:** change the code so that it's wrong, and see whether a test fails. Test coverage only says that a line *ran*
+during the tests. This says whether anyone would *notice* if the line were wrong. In JavaScript, Stryker does this.
+
+**Equivalent mutant:** a change that looks like a bug but makes no difference. No test can catch it. It often shows that a piece of
+code isn't needed, or is there for speed only.
+
+**Patch:** a file that describes a change, as `git diff` prints it. `git apply` carries it out, and `git apply -R` undoes it.

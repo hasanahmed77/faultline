@@ -1,0 +1,15 @@
+A server votes for everyone who asks
+
+diff --git a/crates/raft/src/lib.rs b/crates/raft/src/lib.rs
+index 188c413..c092f69 100644
+--- a/crates/raft/src/lib.rs
++++ b/crates/raft/src/lib.rs
+@@ -249,7 +249,7 @@ impl<C: Command> Raft<C> {
+         match message {
+             Message::RequestVote { last, .. } => {
+                 let granted = is_current
+-                    && self.voted_for.is_none_or(|choice| choice == from)
++                    && self.voted_for.is_none_or(|_| true)
+                     && last >= self.last();
+                 if granted {
+                     self.voted_for = Some(from);

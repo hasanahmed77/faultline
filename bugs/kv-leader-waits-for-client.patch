@@ -1,0 +1,15 @@
+A new leader doesn't confirm earlier changes until a client asks for something
+
+diff --git a/crates/kv/src/server.rs b/crates/kv/src/server.rs
+index 78204e1..f756174 100644
+--- a/crates/kv/src/server.rs
++++ b/crates/kv/src/server.rs
+@@ -56,7 +56,7 @@ impl Server {
+             Event::Received { .. } | Event::Requested(_) => Vec::new(),
+         };
+ 
+-        if self.raft.is_leader() && !was_leader {
++        if self.raft.is_leader() && !was_leader && false {
+             raft_actions.extend(self.raft.handle(Event::Requested(Command::NewLeader)));
+         }
+ 

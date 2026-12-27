@@ -1,0 +1,14 @@
+A server doesn't save that entries were replaced
+
+diff --git a/crates/raft/src/log.rs b/crates/raft/src/log.rs
+index e900f68..4584745 100644
+--- a/crates/raft/src/log.rs
++++ b/crates/raft/src/log.rs
+@@ -42,7 +42,6 @@ impl<C> Log<C> {
+     pub fn truncate(&mut self, index: Index) {
+         if index < self.len() {
+             self.entries.truncate(index);
+-            self.saved = self.saved.min(index);
+             self.has_changed = true;
+         }
+     }

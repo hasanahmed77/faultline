@@ -1,0 +1,15 @@
+Half of the votes are enough to win
+
+diff --git a/crates/raft/src/lib.rs b/crates/raft/src/lib.rs
+index 188c413..60d96a5 100644
+--- a/crates/raft/src/lib.rs
++++ b/crates/raft/src/lib.rs
+@@ -435,7 +435,7 @@ impl<C: Command> Raft<C> {
+             return Vec::new(); // Already elected, or no longer standing.
+         };
+         votes.insert(voter);
+-        if votes.len() * 2 <= cluster_size {
++        if votes.len() * 2 < cluster_size {
+             return Vec::new();
+         }
+         let progress = Progress {

@@ -449,6 +449,20 @@ fn an_older_answer_does_not_undo_a_newer_one() {
     assert_eq!(to_b, &send(B, append(1, at(1, 2), &[], 2)));
 }
 
+/// B had two entries in term 1, but another leader may have replaced them since then.
+#[test]
+fn an_answer_from_an_earlier_term_confirms_nothing() {
+    let mut server = server_with(3, &[entry(1, "a")]);
+    elect(&mut server);
+    server.handle(Event::Requested("new".to_string()));
+
+    let matched = 2;
+    receive(&mut server, B, Message::Accepted { term: 1, matched });
+    assert_eq!(server.committed(), 0);
+    receive(&mut server, B, Message::Accepted { term: 4, matched });
+    assert_eq!(server.committed(), 2);
+}
+
 /// The trap in section 5.4.2 of the Raft paper. A later leader could still replace the old entry.
 #[test]
 fn an_entry_from_an_earlier_term_is_confirmed_only_along_with_a_newer_one() {

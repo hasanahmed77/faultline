@@ -1,0 +1,15 @@
+A record is used even if its checksum is wrong
+
+diff --git a/crates/storage/src/lib.rs b/crates/storage/src/lib.rs
+index 55a932d..65e6783 100644
+--- a/crates/storage/src/lib.rs
++++ b/crates/storage/src/lib.rs
+@@ -94,7 +94,7 @@ fn record_at(file: &[u8], place: usize) -> Option<&[u8]> {
+     let (len, rest) = file.get(place..)?.split_first_chunk::<4>()?;
+     let (expected, rest) = rest.split_first_chunk::<4>()?;
+     let record = rest.get(..u32::from_le_bytes(*len) as usize)?;
+-    let is_good = checksum(place, record) == u32::from_le_bytes(*expected);
++    let is_good = checksum(place, record) == u32::from_le_bytes(*expected) || !record.is_empty();
+     is_good.then_some(record)
+ }
+ 

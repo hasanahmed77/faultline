@@ -1,0 +1,15 @@
+A server answers before it saves
+
+diff --git a/crates/raft/src/lib.rs b/crates/raft/src/lib.rs
+index 188c413..03e5ad2 100644
+--- a/crates/raft/src/lib.rs
++++ b/crates/raft/src/lib.rs
+@@ -508,7 +508,7 @@ impl<C: Command> Node for Raft<C> {
+                 keep,
+                 entries,
+             };
+-            actions.insert(0, Action::Save(change));
++            actions.push(Action::Save(change));
+         }
+         actions
+     }

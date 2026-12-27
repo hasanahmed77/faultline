@@ -1,0 +1,17 @@
+A leader stays leader when it hears of a newer term
+
+diff --git a/crates/raft/src/lib.rs b/crates/raft/src/lib.rs
+index 188c413..8c20258 100644
+--- a/crates/raft/src/lib.rs
++++ b/crates/raft/src/lib.rs
+@@ -406,7 +406,9 @@ impl<C: Command> Raft<C> {
+         let was_leader = self.is_leader();
+         self.term = term;
+         self.voted_for = None;
+-        self.role = Role::Follower { leader: None };
++        if !was_leader {
++            self.role = Role::Follower { leader: None };
++        }
+         // A leader's alarm is set for its next heartbeat, which is far too soon to stand again. The
+         // others are already waiting for a leader, and news of a term isn't a sign of one.
+         was_leader.then(wait_for_leader)

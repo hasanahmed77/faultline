@@ -1,0 +1,14 @@
+A late message removes the entries that came after it
+
+diff --git a/crates/raft/src/lib.rs b/crates/raft/src/lib.rs
+index 188c413..33bc55b 100644
+--- a/crates/raft/src/lib.rs
++++ b/crates/raft/src/lib.rs
+@@ -323,6 +323,7 @@ impl<C: Command> Raft<C> {
+                 self.log.push(entry);
+             }
+         }
++        self.log.truncate(matched);
+         // Anything after `matched` could still differ from the leader's log.
+         self.committed = self.committed.max(committed.min(matched));
+         Message::Accepted { term, matched }

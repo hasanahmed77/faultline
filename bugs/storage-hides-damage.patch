@@ -1,0 +1,15 @@
+Damage in the middle of the log is treated like a crash
+
+diff --git a/crates/storage/src/lib.rs b/crates/storage/src/lib.rs
+index 55a932d..652e05b 100644
+--- a/crates/storage/src/lib.rs
++++ b/crates/storage/src/lib.rs
+@@ -61,7 +61,7 @@ impl Wal {
+             end += HEADER + record.len();
+         }
+ 
+-        if (end + 1..file.len()).any(|place| record_at(file, place).is_some()) {
++        if false && (end + 1..file.len()).any(|place| record_at(file, place).is_some()) {
+             return Err(Corrupt { at: end });
+         }
+         let wal = Wal { end };

@@ -1,0 +1,15 @@
+All servers stand for election at the same moment
+
+diff --git a/crates/raft/src/lib.rs b/crates/raft/src/lib.rs
+index 188c413..e5b5b2c 100644
+--- a/crates/raft/src/lib.rs
++++ b/crates/raft/src/lib.rs
+@@ -531,7 +531,7 @@ impl<C: Command> Node for Raft<C> {
+ 
+ /// Gives a leader time to be heard from. The random part stops all servers from standing at once.
+ fn wait_for_leader<C>() -> Action<Message<C>, Change<C>> {
+-    Action::WakeBetween(MIN_ELECTION_TIMEOUT, MAX_ELECTION_TIMEOUT)
++    Action::WakeBetween(MAX_ELECTION_TIMEOUT, MAX_ELECTION_TIMEOUT)
+ }
+ 
+ #[cfg(test)]

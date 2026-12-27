@@ -1,0 +1,15 @@
+An old answer makes the leader forget a newer one
+
+diff --git a/crates/raft/src/lib.rs b/crates/raft/src/lib.rs
+index 188c413..f95482e 100644
+--- a/crates/raft/src/lib.rs
++++ b/crates/raft/src/lib.rs
+@@ -345,7 +345,7 @@ impl<C: Command> Raft<C> {
+         };
+         if let Some(server) = progress.get_mut(&from) {
+             // Answers can arrive out of order, so an older one must not undo a newer one.
+-            server.matched = server.matched.max(matched);
++            server.matched = matched;
+             server.next = server.matched + 1;
+         }
+         self.update_committed();

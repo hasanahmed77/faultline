@@ -61,6 +61,7 @@ cargo run --example ping_pong      # what happens when the link is cut and resto
 cargo run --example event_order    # events coming out in time order
 cargo test                         # every check
 scripts/attack.sh 1000000 5        # attack the database with new seeds for 5 minutes
+scripts/plant-bugs.sh              # break the code in 31 ways, and see whether the tests notice
 ```
 
 ## Find your way around
@@ -77,6 +78,7 @@ scripts/attack.sh 1000000 5        # attack the database with new seeds for 5 mi
 | [docs/sprints/](docs/sprints/) | One page per sprint |
 | [docs/drills/](docs/drills/) | Bugs planted on purpose, and how they were traced |
 | [docs/postmortems/](docs/postmortems/) | Bugs that reached `main`, and what changed because of them |
+| [bugs/](bugs/) | Bugs we plant on purpose, to test the tests |
 | [crates/sim](crates/sim) | The simulator |
 | [crates/raft](crates/raft) | The Raft algorithm |
 | [crates/storage](crates/storage) | The write-ahead log that servers keep their data in |

@@ -9,7 +9,7 @@ use faultline_sim::seeds::seeds;
 
 use crate::checked::{Checked, Command, Raft, healthy, seconds};
 
-fn change(number: u64) -> Command {
+pub fn change(number: u64) -> Command {
     format!("set x {number}")
 }
 
