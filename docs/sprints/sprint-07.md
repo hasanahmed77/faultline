@@ -16,3 +16,16 @@
 putting a page online that needs someone next to it to explain it.
 
 **Main risk:** 18 points is more than the 13 of the last sprint. FL-603 can move to the next one, because the demo works without it.
+
+## Review
+
+**Goal met.** The page is at https://hasanahmed77.github.io/faultline/, and a link replays exactly what someone did. All five stories are done, 21
+points.
+
+## Retrospective
+
+- **Keep:** looking at pictures of the page as a visitor would. That showed problems which no test was looking for, such as a guide that talked about
+  blue squares before there were any.
+- **Change:** show a page to someone who doesn't know it after the first story, and not after the third.
+- **Try:** test in the same place as real life. The browser tests served the page at the top of a site until the last story, although it's
+  published in a folder.
