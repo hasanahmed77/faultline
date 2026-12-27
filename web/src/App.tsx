@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { type FormEvent, useState } from "react";
 
+import { Legend } from "./Message.tsx";
 import { Ring } from "./Ring.tsx";
 import { useCluster } from "./useCluster.ts";
 import { summary } from "./view.ts";
@@ -7,30 +8,58 @@ import { summary } from "./view.ts";
 const FIRST_SEED = 48213;
 const SPEEDS = [
   { name: "Normal", value: 1 },
-  { name: "Slow", value: 0.2 },
+  { name: "10× slower", value: 1 / 10 },
+  { name: "50× slower", value: 1 / 50 },
 ];
 
 export function App() {
   const [seed, setSeed] = useState(FIRST_SEED);
   const [speed, setSpeed] = useState(1);
   const [paused, setPaused] = useState(false);
-  const { view, log, crash, restart, startAgain } = useCluster(seed, paused ? 0 : speed);
+  const [balance, setBalance] = useState("100");
+  const { view, log, crash, restart, save, read, startAgain } = useCluster(seed, paused ? 0 : speed);
   if (!view) return null;
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    save(balance);
+  }
 
   return (
     <>
       <header>
         <h1>Crash a database</h1>
         <p>
-          Five servers keep the same data, and one of them leads. Click the leader to crash it, and see who takes over.
+          Five servers keep the same data. Save a balance, click the leader to crash it, and see if your money is still there.
         </p>
       </header>
 
       <main>
         <section className="stage" aria-label="The servers">
-          <Ring servers={view.servers} onCrash={crash} onRestart={restart} />
-          <p className="summary" role="status">
+          <Ring view={view} onCrash={crash} onRestart={restart} />
+          <p className="summary" role="status" aria-label="The cluster">
             {summary(view)}
+          </p>
+          <form className="controls" onSubmit={submit}>
+            <label>
+              Balance
+              <input
+                type="text"
+                inputMode="numeric"
+                required
+                pattern="[0-9]{1,6}"
+                title="A whole number of up to 6 digits"
+                value={balance}
+                onChange={(event) => setBalance(event.target.value)}
+              />
+            </label>
+            <button type="submit">Save</button>
+            <button type="button" onClick={read}>
+              Read
+            </button>
+          </form>
+          <p className="answer" role="status" aria-label="Your answer">
+            {view.isWaiting ? "Waiting for an answer…" : view.answer ? `You were told: ${view.answer}.` : "Nothing saved yet."}
           </p>
           <div className="controls">
             <button type="button" onClick={() => setPaused(!paused)}>
@@ -52,6 +81,7 @@ export function App() {
               ))}
             </fieldset>
           </div>
+          <Legend />
         </section>
 
         <section className="log" aria-labelledby="log-title">
@@ -65,7 +95,7 @@ export function App() {
               <li key={key}>
                 <time>{seconds.toFixed(3)} s</time>
                 <span>
-                  Server {server} {text}
+                  {server === undefined ? "You" : `Server ${server}`} {text}
                 </span>
               </li>
             ))}

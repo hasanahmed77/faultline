@@ -14,12 +14,15 @@ const file = (path: string) => readFileSync(new URL(path, import.meta.url));
 
 function visit(seed: number): string {
   const cluster = new Cluster(seed, SERVERS, 5);
+  cluster.save("100");
   cluster.advance(4 * SECOND);
+  cluster.save("250 €");
   for (const server of [seed % SERVERS, (seed + 1) % SERVERS]) {
     cluster.crash(server);
     cluster.advance(3 * SECOND);
   }
   cluster.restart(seed % SERVERS);
+  cluster.read();
   cluster.advance(5 * SECOND);
   return cluster.fingerprint();
 }

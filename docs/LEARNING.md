@@ -503,3 +503,19 @@ It's the same reason to check a price on the server and not trust the browser.
 **Golden file:** a saved result that later runs are compared with. Snapshot tests in Jest are the same thing.
 
 **End-to-end test:** a real browser opens the page, clicks and reads, as a visitor would. We use Playwright.
+
+## FL-602: messages and a balance
+
+**Modules in files:** `mod message;` loads `message.rs`. Everything in it is private unless marked `pub`, and `pub use` passes it on,
+like `export { Kind } from "./message"`.
+
+**`is_sorted_by_key`:** checks an order without sorting. Handy in tests.
+
+### The systems ideas
+
+**Drawing from data:** a message isn't an animation that someone started. For every frame, its place is worked out from the time. So
+pausing, slow motion and, later, going back in time need no code of their own. It's React's idea, the screen as a function of
+state, with time as part of the state.
+
+**Durable and confirmed are different:** *durable* means one server has it on disk. *Confirmed* means more than half have. Only the
+second survives losing a server, so only then does a client hear "saved".
