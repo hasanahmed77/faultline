@@ -33,6 +33,16 @@ change, the Rust test prints the new file.
 
 How often the page draws makes no difference either. A thousand short steps give the same run as one long step.
 
+## Messages
+
+Rust reports each message once, at the moment it's sent: from whom, to whom, what kind, and when it will arrive, if ever. The page
+works out where to draw it at any later moment. So the browser gets a few objects per message and not a few per frame.
+
+A lost message has no arrival time. The page moves it halfway and lets it fade, which is only a picture: in the simulator it was
+gone from the start.
+
+The blue number under a server is what its **disk** holds, confirmed or not. That's why a crashed server still shows it.
+
 ## Every frame
 
 1. The browser calls us about 60 times a second. We work out how much time has passed, and let the simulation catch up.

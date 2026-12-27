@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-import { look, type View } from "./view.ts";
+import { isOnItsWay, look, type Message, type View } from "./view.ts";
 import { Cluster } from "./wasm/faultline_web.js";
 
 export const SERVERS = 5;
@@ -9,7 +9,7 @@ const LOSS_PERCENT = 5;
 const LONGEST_FRAME = 100;
 const LOG_LENGTH = 50;
 
-export type LogLine = { key: number; seconds: number; server: number; text: string };
+export type LogLine = { key: number; seconds: number; server: number | undefined; text: string };
 
 /**
  * Runs a cluster, and draws it again on every frame.
@@ -33,10 +33,11 @@ export function useCluster(seed: number, speed: number) {
   useEffect(() => {
     const mine = new Cluster(seed, SERVERS, LOSS_PERCENT);
     cluster.current = mine;
-    setView(look(mine, SERVERS));
+    setView(look(mine, SERVERS, []));
     setLog([]);
 
     let key = 0;
+    let messages: Message[] = [];
     let last = performance.now();
     let frame = requestAnimationFrame(function draw(now) {
       const passed = Math.min(Math.max(now - last, 0), LONGEST_FRAME);
@@ -51,8 +52,15 @@ export function useCluster(seed: number, speed: number) {
       if (lines.length > 0) {
         setLog((log) => [...lines.reverse(), ...log].slice(0, LOG_LENGTH));
       }
+      const sent = mine.takeMessages().map((message) => {
+        const { from, to, kind, sent, arrives } = message;
+        message.free();
+        return { key: key++, from, to, kind, sent, arrives };
+      });
       if (lines.length > 0 || currentSpeed.current > 0) {
-        setView(look(mine, SERVERS));
+        const seconds = mine.seconds();
+        messages = [...messages, ...sent].filter((message) => isOnItsWay(message, seconds));
+        setView(look(mine, SERVERS, messages));
       }
       frame = requestAnimationFrame(draw);
     });
@@ -70,6 +78,8 @@ export function useCluster(seed: number, speed: number) {
     log,
     crash: (server: number) => cluster.current?.crash(server),
     restart: (server: number) => cluster.current?.restart(server),
+    save: (balance: string) => cluster.current?.save(balance),
+    read: () => cluster.current?.read(),
     startAgain: () => setRun((run) => run + 1),
   };
 }

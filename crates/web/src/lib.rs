@@ -3,14 +3,22 @@
 //! The page decides when time moves and which server to crash. Everything else is decided here, by the same
 //! code that the tests attack. `docs/WEB.md` explains how the two sides fit together.
 
+mod message;
+
 use std::time::Duration;
 
-use faultline_kv::{Member, cluster};
+use faultline_kv::{Answer, Client, Command, Member, Message as Sent, Operation, Request, cluster};
 use faultline_raft::{Raft, Role};
-use faultline_sim::network::NetworkConfig;
-use faultline_sim::node::NodeId;
+use faultline_sim::network::{Delivery, NetworkConfig};
+use faultline_sim::node::{Event, NodeId};
 use faultline_sim::simulation::Simulation;
+use faultline_sim::trace::Record;
 use wasm_bindgen::prelude::wasm_bindgen;
+
+pub use message::{Kind, Message};
+
+/// The only key that a visitor can change.
+const KEY: &str = "balance";
 
 /// What a server is doing.
 #[wasm_bindgen]
@@ -28,11 +36,12 @@ pub enum State {
 pub struct News {
     /// Simulated time since the start of the run.
     pub seconds: f64,
-    pub server: u32,
+    /// Who it's about: a server, or the visitor if there's no number.
+    pub server: Option<u32>,
     pub text: String,
 }
 
-/// A database cluster that a page can watch and crash.
+/// A database cluster that a page can watch, use and crash. The visitor is its only client.
 ///
 /// # Panics
 ///
@@ -43,6 +52,11 @@ pub struct Cluster {
     /// The state and term of each server after the last event.
     seen: Vec<(State, u64)>,
     news: Vec<News>,
+    messages: Vec<Message>,
+    /// How much of the simulator's trace was turned into news and messages.
+    trace_read: usize,
+    /// The number of the visitor's latest request that was answered.
+    answered: u64,
 }
 
 #[wasm_bindgen]
@@ -59,12 +73,15 @@ impl Cluster {
             max_delay: Duration::from_millis(50),
             loss_percent: loss_percent.into(),
         };
-        // One client, as in `faultline database`.
+        // One client, as in `faultline database`. Its number comes right after the servers'.
         let members = cluster(servers, 1);
         Self {
             simulation: Simulation::new(seed.into(), config, members),
             seen: vec![(State::Follower, 0); servers as usize],
             news: Vec::new(),
+            messages: Vec::new(),
+            trace_read: 0,
+            answered: 0,
         }
     }
 
@@ -74,6 +91,23 @@ impl Cluster {
         while self.simulation.step_until(end) {
             self.look_for_news();
         }
+    }
+
+    /// Lets the visitor save a balance. Their requests are carried out one after another.
+    pub fn save(&mut self, balance: String) {
+        self.add_news(None, format!("ask to save {balance}"));
+        let key = KEY.to_string();
+        self.ask(Operation::Set {
+            key,
+            value: balance,
+        });
+    }
+
+    /// Lets the visitor read the balance.
+    pub fn read(&mut self) {
+        self.add_news(None, "ask for the balance".to_string());
+        let key = KEY.to_string();
+        self.ask(Operation::Get { key });
     }
 
     /// Crashes a server. It loses everything that isn't on its disk.
@@ -118,6 +152,36 @@ impl Cluster {
         self.raft(server).leader().map(|leader| leader.0)
     }
 
+    /// Returns the newest balance on a server's disk, whether or not it's confirmed. A crash doesn't change it.
+    #[wasm_bindgen(js_name = onDisk)]
+    pub fn on_disk(&self, server: u32) -> Option<String> {
+        let mut entries = self.raft(server).log().iter().rev();
+        entries.find_map(|entry| match &entry.command {
+            Command::Request(Request {
+                operation: Operation::Set { value, .. },
+                ..
+            }) => Some(value.clone()),
+            _ => None,
+        })
+    }
+
+    /// Returns whether the visitor is still waiting for an answer.
+    #[wasm_bindgen(js_name = isWaiting)]
+    pub fn is_waiting(&self) -> bool {
+        !self.client().is_done()
+    }
+
+    /// Returns the latest answer that the visitor got.
+    pub fn answer(&self) -> Option<String> {
+        self.client().answers().last().map(in_words)
+    }
+
+    /// Returns the messages that were sent since the last call, oldest first.
+    #[wasm_bindgen(js_name = takeMessages)]
+    pub fn take_messages(&mut self) -> Vec<Message> {
+        std::mem::take(&mut self.messages)
+    }
+
     /// Returns what has happened since the last call, oldest first.
     #[wasm_bindgen(js_name = takeNews)]
     pub fn take_news(&mut self) -> Vec<News> {
@@ -137,14 +201,43 @@ impl Cluster {
         format!("{hash:016x}")
     }
 
-    fn raft(&self, server: u32) -> &Raft<faultline_kv::Command> {
+    fn raft(&self, server: u32) -> &Raft<Command> {
         match self.simulation.node(NodeId(server)) {
             Member::Server(server) => server.raft(),
             Member::Client(_) => panic!("{server} is a client, not a server"),
         }
     }
 
+    fn client_id(&self) -> NodeId {
+        NodeId(self.seen.len() as u32)
+    }
+
+    fn client(&self) -> &Client {
+        match self.simulation.node(self.client_id()) {
+            Member::Client(client) => client,
+            Member::Server(_) => unreachable!("the client comes right after the servers"),
+        }
+    }
+
+    fn ask(&mut self, operation: Operation) {
+        self.simulation.request(self.client_id(), operation);
+    }
+
+    fn add_news(&mut self, server: Option<u32>, text: String) {
+        let seconds = self.seconds();
+        self.news.push(News {
+            seconds,
+            server,
+            text,
+        });
+    }
+
     fn look_for_news(&mut self) {
+        self.look_at_servers();
+        self.look_at_trace();
+    }
+
+    fn look_at_servers(&mut self) {
         for server in (0..).take(self.seen.len()) {
             let now = (self.state(server), self.raft(server).term());
             let before = std::mem::replace(&mut self.seen[server as usize], now);
@@ -162,12 +255,59 @@ impl Cluster {
                 }
                 State::Follower => continue,
             };
-            let seconds = self.seconds();
-            self.news.push(News {
-                seconds,
-                server,
-                text,
-            });
+            self.add_news(Some(server), text);
         }
+    }
+
+    fn look_at_trace(&mut self) {
+        let client = self.client_id();
+        let mut answers = Vec::new();
+        for entry in &self.simulation.trace()[self.trace_read..] {
+            match &entry.record {
+                Record::Sent {
+                    from,
+                    to,
+                    message,
+                    delivery,
+                } => self.messages.push(Message {
+                    from: from.0,
+                    to: to.0,
+                    kind: message::kind(message),
+                    sent: entry.time.as_secs_f64(),
+                    arrives: match delivery {
+                        Delivery::After(delay) => Some((entry.time + *delay).as_secs_f64()),
+                        Delivery::Lost | Delivery::Blocked => None,
+                    },
+                }),
+                Record::Handled {
+                    node,
+                    event:
+                        Event::Received {
+                            from,
+                            message: Sent::Answer { number, answer },
+                        },
+                } if *node == client && *number > self.answered => {
+                    self.answered = *number;
+                    answers.push(format!(
+                        "are told by server {}: {}",
+                        from.0,
+                        in_words(answer)
+                    ));
+                }
+                _ => {}
+            }
+        }
+        self.trace_read = self.simulation.trace().len();
+        for text in answers {
+            self.add_news(None, text);
+        }
+    }
+}
+
+fn in_words(answer: &Answer) -> String {
+    match answer {
+        Answer::Saved => "saved".to_string(),
+        Answer::Value(Some(balance)) => format!("the balance is {balance}"),
+        Answer::Value(None) => "no balance was ever saved".to_string(),
     }
 }

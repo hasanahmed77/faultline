@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { summary } from "../src/view.ts";
-import { State } from "../src/wasm/faultline_web.js";
+import { isOnItsWay, summary, travel } from "../src/view.ts";
+import { Kind, State } from "../src/wasm/faultline_web.js";
 
 const { Down, Follower, Candidate, Leader } = State;
 
 function say(...states: [State, number][]): string {
-  const servers = states.map(([state, term], id) => ({ id, state, term, leader: undefined }));
-  return summary({ seconds: 0, servers });
+  const servers = states.map(([state, term], id) => ({ id, state, term, leader: undefined, onDisk: undefined }));
+  return summary({ servers });
 }
 
 test("it names the leader", () => {
@@ -33,4 +33,25 @@ test("it explains why too few servers can't do anything", () => {
     say([Down, 1], [Leader, 1], [Down, 1], [Follower, 1], [Down, 1]),
     "Server 1 still leads, but can't save anything: only 2 of 5 servers are up, and it takes 3.",
   );
+});
+
+const message = { key: 0, from: 0, to: 1, kind: Kind.Heartbeat, sent: 2, arrives: 2.04 };
+
+const from = { x: 10, y: 80 };
+const to = { x: 50, y: 0 };
+
+test("a message moves from its sender to its receiver", () => {
+  assert.deepEqual(travel(message, 2, from, to), { ...from, opacity: 1 });
+  const { x, y, opacity } = travel(message, 2.01, from, to);
+  assert.deepEqual([x.toFixed(6), y.toFixed(6), opacity], ["20.000000", "60.000000", 1]);
+  assert.deepEqual(travel(message, 2.04, from, to), { ...to, opacity: 1 });
+  assert.equal(isOnItsWay(message, 2.039), true);
+  assert.equal(isOnItsWay(message, 2.04), false);
+});
+
+test("a lost message fades and never gets there", () => {
+  const lost = { ...message, arrives: undefined };
+  assert.deepEqual(travel(lost, 2, from, to), { ...from, opacity: 1 });
+  assert.deepEqual(travel(lost, 3, from, to), { x: 30, y: 40, opacity: 0 });
+  assert.equal(isOnItsWay(lost, 2.04), false);
 });

@@ -1,7 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
 
 const server = (page: Page, id: number) => page.getByRole("button", { name: `Server ${id}:` });
-const summary = (page: Page) => page.getByRole("status");
+const summary = (page: Page) => page.getByRole("status", { name: "The cluster" });
+const answer = (page: Page) => page.getByRole("status", { name: "Your answer" });
 
 /** Waits for a leader, and returns its number. */
 async function leader(page: Page): Promise<number> {
@@ -73,6 +74,36 @@ test("time stands still while paused, and servers can still be crashed", async (
   await expect(server(page, first)).toContainText("Crashed");
   await page.getByRole("button", { name: "Play" }).click();
   await leader(page);
+});
+
+test("a saved balance is still there after the leader crashes", async ({ page }) => {
+  await page.getByRole("textbox", { name: "Balance" }).fill("250");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(answer(page)).toHaveText("You were told: saved.", { timeout: 15_000 });
+
+  const first = await leader(page);
+  await server(page, first).click();
+  // A crash destroys what's in memory, and not what's on disk.
+  await expect(server(page, first)).toHaveAccessibleName(/Crashed.*balance 250 on disk/);
+
+  await page.getByRole("button", { name: "Read" }).click();
+  await expect(answer(page)).toHaveText("Waiting for an answer…");
+  await expect(answer(page)).toHaveText("You were told: the balance is 250.", { timeout: 15_000 });
+});
+
+test("only whole numbers can be saved", async ({ page }) => {
+  await page.getByRole("textbox", { name: "Balance" }).fill("lots");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(answer(page)).toHaveText("Nothing saved yet.");
+});
+
+test("messages can be followed in slow motion", async ({ page }) => {
+  await leader(page);
+  await page.getByLabel("50× slower").check();
+  const beat = page.locator('.ring [data-kind="Heartbeat"][data-lost="false"]').first();
+  await expect(beat).toBeAttached({ timeout: 20_000 });
+  const before = await beat.getAttribute("transform");
+  await expect(beat).not.toHaveAttribute("transform", before!);
 });
 
 test("it works with a keyboard", async ({ page }) => {

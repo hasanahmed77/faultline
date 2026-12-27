@@ -4,6 +4,7 @@
   --on-stage: #ffffff;
   --leader: #e6f5c8;
   --trouble: #ff7a66;
+  --change: #8fd3ff;
   --page: light-dark(#ffffff, #0b1513);
   --ink: light-dark(#10211d, #e8efec);
   --quiet: light-dark(#4b5f59, #a3b5af);
@@ -70,8 +71,66 @@ main {
 }
 .ring line {
   stroke: var(--leader);
-  stroke-width: 0.6;
-  opacity: 0.6;
+  stroke-width: 0.4;
+  opacity: 0.35;
+}
+.stage svg .vote {
+  fill: var(--stage);
+  stroke: var(--leader);
+  stroke-width: 0.8;
+}
+.stage svg .change {
+  fill: var(--change);
+}
+.stage svg .beat {
+  fill: var(--on-stage);
+  opacity: 0.7;
+}
+.stage svg .visitor {
+  fill: var(--on-stage);
+}
+.stage svg .lost {
+  stroke: var(--trouble);
+  stroke-width: 0.9;
+}
+.visitor-spot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  padding: 4px 10px;
+  translate: -50% -50%;
+  border-radius: 6px;
+  background: var(--on-stage);
+  color: var(--stage);
+  font-weight: 600;
+}
+.server .disk {
+  justify-self: center;
+  margin-top: 2px;
+  padding: 0 6px;
+  background: var(--change);
+  color: #10211d;
+  font-weight: 600;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 18px;
+  margin: 18px 0 0;
+  padding: 0;
+  font-size: 14px;
+  list-style: none;
+}
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.legend svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
 }
 .server {
   position: absolute;
@@ -127,7 +186,7 @@ main {
 .summary {
   /* Room for two lines, so that the buttons don't jump. */
   min-height: 3.1em;
-  margin: 12px auto;
+  margin: 12px auto 0;
   text-align: center;
   font-size: 18px;
 }
@@ -153,8 +212,10 @@ main {
 }
 .controls fieldset {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  justify-content: center;
+  gap: 0 14px;
   min-height: 44px;
   margin: 0;
   padding: 0 6px;
@@ -169,9 +230,26 @@ main {
   align-items: center;
   gap: 6px;
   min-height: 44px;
+  white-space: nowrap;
   cursor: pointer;
 }
-.controls input {
+form.controls input {
+  width: 6.5em;
+  height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--on-stage);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.answer {
+  margin: 8px auto 20px;
+  text-align: center;
+}
+.controls input[type="radio"] {
+  flex: none;
+  margin: 0;
   width: 18px;
   height: 18px;
   accent-color: var(--leader);
