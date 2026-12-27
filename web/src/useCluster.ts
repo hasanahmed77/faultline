@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 
-import { isOnItsWay, look, type Message, type View } from "./view.ts";
-import { Cluster } from "./wasm/faultline_web.js";
+import { follow, type Progress } from "./guide.ts";
+import { isOnItsWay, look, type Message, pace, type View } from "./view.ts";
+import { Cluster, State } from "./wasm/faultline_web.js";
 
 export const SERVERS = 5;
 const LOSS_PERCENT = 5;
@@ -17,9 +18,9 @@ export type LogLine = { key: number; seconds: number; server: number | undefined
  * The cluster lives on the Rust side and changes in place, which React can't see. So each frame copies what
  * the page needs into React's state.
  *
- * @param speed 1 is real time, and 0 stands still.
+ * @param speed 1 is real time, and 0 stands still. "auto" slows down when there's something to see.
  */
-export function useCluster(seed: number, speed: number) {
+export function useCluster(seed: number, speed: number | "auto") {
   const cluster = useRef<Cluster>(null);
   const currentSpeed = useRef(speed);
   /** Where the visitor wants to go in time, until the next frame takes them there. */
@@ -27,6 +28,8 @@ export function useCluster(seed: number, speed: number) {
   const [run, setRun] = useState(0);
   const [view, setView] = useState<View>();
   const [log, setLog] = useState<LogLine[]>([]);
+  /** How far the visitor got with the guide. */
+  const [progress, setProgress] = useState<Progress>(0);
 
   useEffect(() => {
     currentSpeed.current = speed;
@@ -38,26 +41,33 @@ export function useCluster(seed: number, speed: number) {
     target.current = null;
     setView(look(mine, SERVERS, []));
     setLog([]);
+    setProgress(0);
 
+    let steps: Progress = 0;
+    // Messages also go to the visitor, who is no server and can't crash.
+    const isDown = (receiver: number) => receiver < SERVERS && mine.state(receiver) === State.Down;
     let key = 0;
     let messages: Message[] = [];
     let last = performance.now();
     let frame = requestAnimationFrame(function draw(now) {
       const passed = Math.min(Math.max(now - last, 0), LONGEST_FRAME);
       last = now;
+      const rate = currentSpeed.current === "auto" ? pace(messages, isDown) : currentSpeed.current;
       const hasJumped = target.current !== null;
       if (target.current === null) {
-        mine.advance(Math.round(passed * 1000 * currentSpeed.current));
+        mine.advance(Math.round(passed * 1000 * rate));
       } else {
         // Now the cluster tells everything again, from the start of the run.
         mine.seek(target.current);
         target.current = null;
         messages = [];
+        steps = 0;
       }
 
       const lines = mine.takeNews().map((news) => {
-        const { seconds, server, text } = news;
+        const { seconds, server, topic, text } = news;
         news.free();
+        steps = follow(steps, topic);
         return { key: key++, seconds, server, text };
       });
       if (lines.length > 0 || hasJumped) {
@@ -68,10 +78,11 @@ export function useCluster(seed: number, speed: number) {
         message.free();
         return { key: key++, from, to, kind, sent, arrives };
       });
-      if (lines.length > 0 || hasJumped || currentSpeed.current > 0) {
+      if (lines.length > 0 || hasJumped || rate > 0) {
         const seconds = mine.seconds();
         messages = [...messages, ...sent].filter((message) => isOnItsWay(message, seconds));
         setView(look(mine, SERVERS, messages));
+        setProgress(steps);
       }
       frame = requestAnimationFrame(draw);
     });
@@ -87,6 +98,7 @@ export function useCluster(seed: number, speed: number) {
   return {
     view,
     log,
+    progress,
     crash: (server: number) => cluster.current?.crash(server),
     restart: (server: number) => cluster.current?.restart(server),
     cutOff: (server: number) => cluster.current?.cutOff(server),

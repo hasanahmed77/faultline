@@ -14,10 +14,10 @@ const LOOKS: Record<Kind, Look> = {
 };
 
 const LEGEND: [Look | "lost", string][] = [
-  ["vote", "Asking for a vote, and voting"],
-  ["change", "A change for the log"],
-  ["beat", "“I'm still here”, and replies"],
-  ["visitor", "You, asking and being answered"],
+  ["vote", "“Vote for me!”, and the votes"],
+  ["change", "“Write this down”"],
+  ["beat", "“I'm still alive”, and “got it”"],
+  ["visitor", "You asking, and the answer"],
   ["lost", "Lost on the way"],
 ];
 

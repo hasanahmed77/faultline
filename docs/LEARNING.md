@@ -540,3 +540,12 @@ belief. It makes it harmless, because saving takes more than half the servers, a
 
 **Optimistic update:** show what the user chose at once, before the real answer is there. Without it, our slider jumped back for a
 moment and lost quick clicks. React has `useOptimistic` for this.
+
+## FL-605: a page that explains itself
+
+**Reducer:** a function that takes where you are and what just happened, and returns where you are now. Our `follow(progress, topic)` in
+`web/src/guide.ts` is one, and React's `useReducer` works the same way. Because it only looks at what happened, replaying what happened
+gives the right step again.
+
+**Usability test:** give the page to someone who hasn't seen it, say nothing, and watch where they get stuck. The people who built it can't do
+this themselves, because they already know what everything means.

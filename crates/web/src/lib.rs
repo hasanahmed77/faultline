@@ -44,6 +44,18 @@ pub enum State {
     Leader,
 }
 
+/// What a piece of news is about, for a page that wants to react to it.
+#[wasm_bindgen]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Topic {
+    /// The visitor was told that their balance is saved.
+    Saved,
+    /// The visitor was told what the balance is.
+    Balance,
+    LeaderCrashed,
+    Other,
+}
+
 /// Something worth telling the visitor.
 #[wasm_bindgen(getter_with_clone)]
 #[derive(Debug, Clone, PartialEq)]
@@ -52,6 +64,7 @@ pub struct News {
     pub seconds: f64,
     /// Who it's about: a server, or the visitor if there's no number.
     pub server: Option<u32>,
+    pub topic: Topic,
     pub text: String,
 }
 
@@ -303,12 +316,12 @@ impl Cluster {
         self.done += 1;
         match action {
             Action::Save(value) => {
-                self.add_news(None, format!("ask to save {value}"));
+                self.add_news(None, Topic::Other, format!("ask to save {value}"));
                 let key = KEY.to_string();
                 self.ask(Operation::Set { key, value });
             }
             Action::Read => {
-                self.add_news(None, "ask for the balance".to_string());
+                self.add_news(None, Topic::Other, "ask for the balance".to_string());
                 let key = KEY.to_string();
                 self.ask(Operation::Get { key });
             }
@@ -340,7 +353,7 @@ impl Cluster {
         } else {
             "can reach the others again"
         };
-        self.add_news(Some(server), text.to_string());
+        self.add_news(Some(server), Topic::Other, text.to_string());
     }
 
     fn raft(&self, server: u32) -> &Raft<Command> {
@@ -365,11 +378,12 @@ impl Cluster {
         self.simulation.request(self.client_id(), operation);
     }
 
-    fn add_news(&mut self, server: Option<u32>, text: String) {
+    fn add_news(&mut self, server: Option<u32>, topic: Topic, text: String) {
         let seconds = self.seconds();
         self.news.push(News {
             seconds,
             server,
+            topic,
             text,
         });
     }
@@ -397,7 +411,12 @@ impl Cluster {
                 }
                 State::Follower => continue,
             };
-            self.add_news(Some(server), text);
+            let topic = if state == State::Down && before.0 == State::Leader {
+                Topic::LeaderCrashed
+            } else {
+                Topic::Other
+            };
+            self.add_news(Some(server), topic, text);
         }
     }
 
@@ -430,18 +449,19 @@ impl Cluster {
                         },
                 } if *node == client && *number > self.answered => {
                     self.answered = *number;
-                    answers.push(format!(
-                        "are told by server {}: {}",
-                        from.0,
-                        in_words(answer)
-                    ));
+                    let topic = match answer {
+                        Answer::Saved => Topic::Saved,
+                        Answer::Value(_) => Topic::Balance,
+                    };
+                    let text = format!("are told by server {}: {}", from.0, in_words(answer));
+                    answers.push((topic, text));
                 }
                 _ => {}
             }
         }
         self.trace_read = self.simulation.trace().len();
-        for text in answers {
-            self.add_news(None, text);
+        for (topic, text) in answers {
+            self.add_news(None, topic, text);
         }
     }
 }

@@ -70,7 +70,7 @@ In a web page, where you save a balance, crash the leader, watch every message a
 cd web && npm install && npm run dev
 ```
 
-![Five servers in a ring. The leader sends a change to the others, which still have the old balance.](docs/images/web.png)
+![Five servers in a ring. The leader has crashed, another server has taken over, and the balance of 100 is still there.](docs/images/web.png)
 
 ## Find your way around
 

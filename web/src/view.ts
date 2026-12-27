@@ -1,6 +1,6 @@
 // What the page knows about the cluster at one moment, copied out of the Rust side.
 
-import { type Cluster, type Kind, State } from "./wasm/faultline_web.js";
+import { type Cluster, Kind, State } from "./wasm/faultline_web.js";
 
 export type Server = {
   id: number;
@@ -78,20 +78,39 @@ export function travel(message: Message, seconds: number, from: Point, to: Point
   };
 }
 
+const EVERYDAY: Kind[] = [Kind.Heartbeat, Kind.Progress];
+
+/**
+ * How fast time should pass, where 1 is real time. A message takes 10 to 50 ms, too short to see. So this slows
+ * down while one is on its way that the visitor should notice. That's not the constant "I'm still alive", and not
+ * the changes that a leader keeps sending to a crashed server.
+ */
+export function pace(messages: Message[], isDown: (receiver: number) => boolean): number {
+  return messages.some(({ kind, to }) => !EVERYDAY.includes(kind) && !isDown(to)) ? 1 / 20 : 1;
+}
+
+/** Says who leads, if that server can really get anything done. */
+export function leaderOf({ servers }: Pick<View, "servers">): Server | undefined {
+  const needed = Math.floor(servers.length / 2) + 1;
+  // An old leader can go on believing that it leads. The latest term is the one that counts.
+  const leaders = servers.filter((server) => server.state === State.Leader).sort((a, b) => b.term - a.term);
+  return leaders.find((server) => groupOf(server, servers) >= needed);
+}
+
+/** How many running servers can work together with this one, itself included. */
+function groupOf(server: Server, servers: Server[]): number {
+  return servers.filter((other) => other.state !== State.Down && other.isCutOff === server.isCutOff).length;
+}
+
 /** Says in one sentence how the cluster is doing. */
 export function summary({ servers }: Pick<View, "servers">): string {
   const needed = Math.floor(servers.length / 2) + 1;
   const up = servers.filter((server) => server.state !== State.Down);
-  /** How many servers can work together with this one, itself included. */
-  const groupOf = (server: Server) => up.filter((other) => other.isCutOff === server.isCutOff).length;
-  // An old leader can go on believing that it leads. The latest term is the one that counts.
-  const leaders = up.filter((server) => server.state === State.Leader).sort((a, b) => b.term - a.term);
+  const leader = leaderOf({ servers });
+  if (leader) return `Server ${leader.id} is the leader.`;
 
-  const leader = leaders.find((server) => groupOf(server) >= needed);
-  if (leader) return `Server ${leader.id} leads, in term ${leader.term}.`;
-
-  const largest = Math.max(0, ...up.map(groupOf));
-  const believer = leaders[0];
+  const largest = Math.max(0, ...up.map((server) => groupOf(server, servers)));
+  const believer = up.find((server) => server.state === State.Leader);
   if (largest >= needed) {
     return believer
       ? `Server ${believer.id} still believes that it leads, but it can't reach enough others to save anything.`

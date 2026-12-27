@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { isOnItsWay, summary, travel } from "../src/view.ts";
+import { isOnItsWay, pace, summary, travel } from "../src/view.ts";
 import { Kind, State } from "../src/wasm/faultline_web.js";
 
 const { Down, Follower, Candidate, Leader } = State;
@@ -12,12 +12,12 @@ function say(states: [State, number][], cut: number[] = []): string {
 }
 
 test("it names the leader", () => {
-  assert.equal(say([[Follower, 2], [Leader, 2], [Down, 1]]), "Server 1 leads, in term 2.");
+  assert.equal(say([[Follower, 2], [Leader, 2], [Down, 1]]), "Server 1 is the leader.");
 });
 
 test("of two leaders, the one with the latest term counts", () => {
-  assert.equal(say([[Leader, 3], [Leader, 1], [Follower, 3]]), "Server 0 leads, in term 3.");
-  assert.equal(say([[Leader, 1], [Leader, 3], [Follower, 3]]), "Server 1 leads, in term 3.");
+  assert.equal(say([[Leader, 3], [Leader, 1], [Follower, 3]]), "Server 0 is the leader.");
+  assert.equal(say([[Leader, 1], [Leader, 3], [Follower, 3]]), "Server 1 is the leader.");
 });
 
 test("it says when there's no leader yet", () => {
@@ -42,9 +42,9 @@ test("a leader that is cut off counts only if enough others are with it", () => 
     say(states, [0]),
     "Server 0 still believes that it leads, but it can't reach enough others to save anything.",
   );
-  assert.equal(say(states, [0, 1, 2]), "Server 0 leads, in term 1.");
+  assert.equal(say(states, [0, 1, 2]), "Server 0 is the leader.");
   // The new leader of the others counts, even if the old one has got further in terms.
-  assert.equal(say([[Leader, 9], [Leader, 2], [Follower, 2], [Follower, 2], [Follower, 2]], [0]), "Server 1 leads, in term 2.");
+  assert.equal(say([[Leader, 9], [Leader, 2], [Follower, 2], [Follower, 2], [Follower, 2]], [0]), "Server 1 is the leader.");
 });
 
 test("it says when no group is large enough", () => {
@@ -71,4 +71,20 @@ test("a lost message fades and never gets there", () => {
   assert.deepEqual(travel(lost, 2, from, to), { ...from, opacity: 1 });
   assert.deepEqual(travel(lost, 3, from, to), { x: 30, y: 40, opacity: 0 });
   assert.equal(isOnItsWay(lost, 2.04), false);
+});
+
+test("time slows down for messages that matter, and not for heartbeats", () => {
+  const progress = { ...message, kind: Kind.Progress };
+  const nobody = () => false;
+  assert.equal(pace([], nobody), 1);
+  assert.equal(pace([message, progress], nobody), 1);
+  for (const kind of [Kind.VoteRequest, Kind.Vote, Kind.Change, Kind.Request, Kind.Answer]) {
+    assert.ok(pace([message, { ...message, kind }], nobody) < 0.1);
+  }
+});
+
+test("time doesn't slow down for what is sent to a crashed server", () => {
+  const change = { ...message, kind: Kind.Change };
+  assert.equal(pace([change], (receiver) => receiver === change.to), 1);
+  assert.ok(pace([change], (receiver) => receiver === change.from) < 0.1);
 });

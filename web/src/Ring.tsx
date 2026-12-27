@@ -18,11 +18,13 @@ function place(id: number, size: number) {
 
 type Props = {
   view: View;
+  /** Whether to point at the leader, because it's the next thing to click. */
+  pointAtLeader: boolean;
   /** Says what a click on a server does, and does it. */
   action: (server: Server) => { name: string; run: () => void };
 };
 
-export function Ring({ view, action }: Props) {
+export function Ring({ view, pointAtLeader, action }: Props) {
   const { servers, messages, seconds } = view;
   const size = servers.length;
   return (
@@ -48,22 +50,25 @@ export function Ring({ view, action }: Props) {
       </svg>
       <div className="visitor-spot">You</div>
       {servers.map((server) => {
-        const { id, state, term, onDisk, isCutOff } = server;
+        const { id, state, onDisk, isCutOff } = server;
         const { x, y } = place(id, size);
         const isDown = state === State.Down;
         const { name, run } = action(server);
+        const classes = ["server", State[state].toLowerCase()];
+        if (isCutOff) classes.push("cut-off");
+        if (pointAtLeader && state === State.Leader) classes.push("next");
         return (
           <button
             key={id}
             type="button"
-            className={`server ${State[state].toLowerCase()}${isCutOff ? " cut-off" : ""}`}
+            className={classes.join(" ")}
             style={{ left: `${x}%`, top: `${y}%` }}
             onClick={run}
-            aria-label={`Server ${id}: ${NAMES[state]}, term ${term}, ${onDisk === undefined ? "nothing" : `balance ${onDisk}`} on disk${isCutOff ? ", cut off" : ""}. ${name} it`}
+            aria-label={`Server ${id}: ${NAMES[state]}, ${onDisk === undefined ? "nothing" : `balance ${onDisk}`} on disk${isCutOff ? ", cut off" : ""}. ${name} it`}
           >
             <strong>{id}</strong>
             <span>{NAMES[state]}</span>
-            <small>{isCutOff ? "Cut off" : isDown ? "Restart" : `Term ${term}`}</small>
+            {(isCutOff || isDown) && <small>{isCutOff ? "Cut off" : "Restart"}</small>}
             {onDisk !== undefined && <span className="disk">{onDisk}</span>}
           </button>
         );

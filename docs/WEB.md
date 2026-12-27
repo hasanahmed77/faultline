@@ -43,6 +43,18 @@ gone from the start.
 
 The blue number under a server is what its **disk** holds, confirmed or not. That's why a crashed server still shows it.
 
+## The guide
+
+Three steps lead a visitor to the point: save some money, kill the leader, see that it's still there.
+
+- **Which step is next follows from the news** that Rust sends, not from which buttons were clicked. So a step is done only once the
+  database has really done it, and going back in time takes the guide back too.
+- **The next thing to click stands out,** but only when clicking it would work. During an election, the guide says what to wait for.
+- **Time slows down to a twentieth** while a message is on its way that the visitor should notice. Heartbeats don't count, and neither do
+  the changes that a leader keeps sending to a crashed server, or it would rarely speed up again.
+
+Everything that the three steps don't need is under "More to try".
+
 ## Going back in time
 
 No past state is stored. The run is kept as its **seed** and a **list of what the visitor did, and when**. To go back, we start again
