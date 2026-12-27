@@ -40,7 +40,8 @@ what the clients saw with the log:
 - if one operation finished before another began, it also comes first in the log;
 - every server has the same data.
 
-This check knows the order from the log. M3 adds one that uses only what clients saw, and so works on any database.
+This check knows the order from the log. Before it runs, [the judge](JUDGE.md) decides the same question using only what clients
+saw.
 
 ## Limits
 

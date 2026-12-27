@@ -421,3 +421,24 @@ database transaction.
 has seen. Mixing them makes pull requests fail for reasons that have nothing to do with them.
 
 **A postmortem** describes a failure without blaming anyone: what happened, why nothing stopped it, and what changed.
+
+## FL-501: the judge
+
+**Lifetimes:** `State<'a>` holds a `&'a str`, a borrowed piece of text. The `'a` tells the compiler that a `State` can't outlive the text
+it points to, so it can never point to something that's gone. In JavaScript the garbage collector keeps the text alive
+instead.
+
+**Closures that borrow:** `let waiting = || ...` is an arrow function. Rust also checks what it borrows from around it, so nobody can
+change those things while it's in use.
+
+**Dev-dependencies:** `[dev-dependencies]` is `devDependencies` in `package.json`. The database uses the judge only in its tests.
+
+### The systems ideas
+
+**Search with backtracking:** try a choice, go on, and come back if it leads nowhere. Solving a sudoku works the same way.
+
+**Memoisation:** remember results so that no work is done twice. `useMemo` in React does this for one value. Here it's a set of
+places the search has been.
+
+**A test oracle** is whatever tells a test what the right answer is. Ours is a slow version that is too simple to be wrong. This
+is useful whenever fast code is hard to trust.
