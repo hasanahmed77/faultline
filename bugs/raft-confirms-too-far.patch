@@ -1,0 +1,15 @@
+A follower confirms entries that may differ from the leader's
+
+diff --git a/crates/raft/src/lib.rs b/crates/raft/src/lib.rs
+index 188c413..7c4319a 100644
+--- a/crates/raft/src/lib.rs
++++ b/crates/raft/src/lib.rs
+@@ -324,7 +324,7 @@ impl<C: Command> Raft<C> {
+             }
+         }
+         // Anything after `matched` could still differ from the leader's log.
+-        self.committed = self.committed.max(committed.min(matched));
++        self.committed = self.committed.max(committed.min(self.log.len()));
+         Message::Accepted { term, matched }
+     }
+ 

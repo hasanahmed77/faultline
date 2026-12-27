@@ -1,0 +1,15 @@
+A leader confirms an older leader's entry too early (figure 8 in the paper)
+
+diff --git a/crates/raft/src/lib.rs b/crates/raft/src/lib.rs
+index 188c413..cbf3825 100644
+--- a/crates/raft/src/lib.rs
++++ b/crates/raft/src/lib.rs
+@@ -367,7 +367,7 @@ impl<C: Command> Raft<C> {
+         let is_from_this_term = self
+             .position(index)
+             .is_some_and(|position| position.term == self.term);
+-        if is_from_this_term {
++        if is_from_this_term || index > 0 {
+             self.committed = self.committed.max(index);
+         }
+     }

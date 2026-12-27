@@ -1,0 +1,15 @@
+A repeat that arrives very late is carried out again
+
+diff --git a/crates/kv/src/store.rs b/crates/kv/src/store.rs
+index 0e9a1a7..bc8137b 100644
+--- a/crates/kv/src/store.rs
++++ b/crates/kv/src/store.rs
+@@ -24,7 +24,7 @@ impl Store {
+     /// `None`, because the client already had its answer when it sent the next one.
+     pub fn apply(&mut self, request: &Request) -> Option<Answer> {
+         if let Some((number, answer)) = self.latest.get(&request.client)
+-            && request.number <= *number
++            && request.number == *number
+         {
+             return (request.number == *number).then(|| answer.clone());
+         }

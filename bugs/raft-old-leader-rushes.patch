@@ -1,0 +1,15 @@
+A leader that was replaced stands again at once
+
+diff --git a/crates/raft/src/lib.rs b/crates/raft/src/lib.rs
+index 188c413..6c6aea9 100644
+--- a/crates/raft/src/lib.rs
++++ b/crates/raft/src/lib.rs
+@@ -409,7 +409,7 @@ impl<C: Command> Raft<C> {
+         self.role = Role::Follower { leader: None };
+         // A leader's alarm is set for its next heartbeat, which is far too soon to stand again. The
+         // others are already waiting for a leader, and news of a term isn't a sign of one.
+-        was_leader.then(wait_for_leader)
++        (was_leader && self.log.len() == Index::MAX).then(wait_for_leader)
+     }
+ 
+     fn stand_for_election(&mut self) -> Vec<Action<Message<C>, Change<C>>> {

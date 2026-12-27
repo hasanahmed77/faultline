@@ -1,0 +1,15 @@
+A follower adds entries without comparing the one before them
+
+diff --git a/crates/raft/src/lib.rs b/crates/raft/src/lib.rs
+index 188c413..f40a38a 100644
+--- a/crates/raft/src/lib.rs
++++ b/crates/raft/src/lib.rs
+@@ -303,7 +303,7 @@ impl<C: Command> Raft<C> {
+         committed: Index,
+     ) -> Message<C> {
+         let term = self.term;
+-        if self.position(previous.index) != Some(previous) {
++        if self.position(previous.index).is_none() {
+             let try_after = self.log.len().min(previous.index - 1);
+             return Message::Refused { term, try_after };
+         }

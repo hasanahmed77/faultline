@@ -1,0 +1,15 @@
+A follower obeys a leader of an earlier term
+
+diff --git a/crates/raft/src/lib.rs b/crates/raft/src/lib.rs
+index 188c413..e269a1f 100644
+--- a/crates/raft/src/lib.rs
++++ b/crates/raft/src/lib.rs
+@@ -272,7 +272,7 @@ impl<C: Command> Raft<C> {
+                 committed,
+                 ..
+             } => {
+-                if is_current {
++                if is_current || !self.is_leader() {
+                     self.role = Role::Follower { leader: Some(from) };
+                     actions.push(wait_for_leader());
+                     actions.push(Action::Send {

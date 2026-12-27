@@ -1,0 +1,15 @@
+A copy of a record inside a value counts as a record
+
+diff --git a/crates/storage/src/lib.rs b/crates/storage/src/lib.rs
+index 55a932d..4b81df2 100644
+--- a/crates/storage/src/lib.rs
++++ b/crates/storage/src/lib.rs
+@@ -102,7 +102,7 @@ fn record_at(file: &[u8], place: usize) -> Option<&[u8]> {
+ /// that holds a copy of one, don't count unless they are where that record belongs. The length isn't covered,
+ /// because a wrong length means checking the wrong bytes, and that fails too.
+ fn checksum(place: usize, record: &[u8]) -> u32 {
+-    let place = (place as u64).to_le_bytes();
++    let place = (place as u64 * 0).to_le_bytes();
+     crc32(&[&place, record])
+ }
+ 

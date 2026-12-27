@@ -1,0 +1,14 @@
+A restarted server brings back entries that were replaced
+
+diff --git a/crates/raft/src/lib.rs b/crates/raft/src/lib.rs
+index 188c413..c16a85b 100644
+--- a/crates/raft/src/lib.rs
++++ b/crates/raft/src/lib.rs
+@@ -518,7 +518,6 @@ impl<C: Command> Node for Raft<C> {
+         for change in saved {
+             server.term = change.term;
+             server.voted_for = change.voted_for;
+-            server.log.truncate(change.keep);
+             for entry in change.entries {
+                 server.log.push(entry);
+             }

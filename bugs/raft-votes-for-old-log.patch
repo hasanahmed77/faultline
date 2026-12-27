@@ -1,0 +1,17 @@
+A server votes for one whose log is behind its own
+
+diff --git a/crates/raft/src/lib.rs b/crates/raft/src/lib.rs
+index 188c413..02c5d15 100644
+--- a/crates/raft/src/lib.rs
++++ b/crates/raft/src/lib.rs
+@@ -249,8 +249,8 @@ impl<C: Command> Raft<C> {
+         match message {
+             Message::RequestVote { last, .. } => {
+                 let granted = is_current
+-                    && self.voted_for.is_none_or(|choice| choice == from)
+-                    && last >= self.last();
++                    && self.voted_for.is_none_or(|choice| choice == from);
++                let _ = last;
+                 if granted {
+                     self.voted_for = Some(from);
+                     actions.push(wait_for_leader());

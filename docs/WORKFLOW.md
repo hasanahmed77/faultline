@@ -59,7 +59,8 @@ Checks on every PR should finish within 5 minutes. Longer fault runs go in a nig
 
 - Two weeks, one goal, and a demo that shows the goal working.
 - Unfinished work goes back to the backlog. A sprint isn't stretched to fit it.
-- **Bug drill:** once per sprint, a bug is planted on a branch, to check that the tests catch it and to show how to trace it.
+- **Bug drill:** once per sprint, plant a few bugs that no test was written for, and note how many are caught at the first try.
+  Real bugs join [bugs/](../bugs), and each one that got away gets a test.
 - **Retrospective:** one thing to keep, one to change, and one experiment with an owner.
 
 ## Writing things down

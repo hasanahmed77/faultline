@@ -22,3 +22,6 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+      # Code that a planted bug changes may have moved on. The nightly job plants them for real.
+      - name: Every planted bug still fits the code
+        run: for bug in bugs/*.patch; do git apply --check "$bug" || exit 1; done

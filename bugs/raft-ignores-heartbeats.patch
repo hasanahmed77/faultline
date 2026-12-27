@@ -1,0 +1,14 @@
+A follower stands for election although it hears from the leader
+
+diff --git a/crates/raft/src/lib.rs b/crates/raft/src/lib.rs
+index 188c413..4154d26 100644
+--- a/crates/raft/src/lib.rs
++++ b/crates/raft/src/lib.rs
+@@ -274,7 +274,6 @@ impl<C: Command> Raft<C> {
+             } => {
+                 if is_current {
+                     self.role = Role::Follower { leader: Some(from) };
+-                    actions.push(wait_for_leader());
+                     actions.push(Action::Send {
+                         to: from,
+                         message: self.append(previous, entries, committed),

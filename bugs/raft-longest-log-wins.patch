@@ -1,0 +1,15 @@
+Servers vote for the longest log, without looking at its terms
+
+diff --git a/crates/raft/src/lib.rs b/crates/raft/src/lib.rs
+index 188c413..58b413e 100644
+--- a/crates/raft/src/lib.rs
++++ b/crates/raft/src/lib.rs
+@@ -250,7 +250,7 @@ impl<C: Command> Raft<C> {
+             Message::RequestVote { last, .. } => {
+                 let granted = is_current
+                     && self.voted_for.is_none_or(|choice| choice == from)
+-                    && last >= self.last();
++                    && last.index >= self.last().index;
+                 if granted {
+                     self.voted_for = Some(from);
+                     actions.push(wait_for_leader());

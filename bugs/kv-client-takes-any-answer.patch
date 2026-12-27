@@ -1,0 +1,18 @@
+A client takes a late answer for the answer to its next request
+
+diff --git a/crates/kv/src/client.rs b/crates/kv/src/client.rs
+index a98aad6..ca968d0 100644
+--- a/crates/kv/src/client.rs
++++ b/crates/kv/src/client.rs
+@@ -64,9 +64,9 @@ impl Client {
+                 self.send()
+             }
+             Event::Received {
+-                message: Message::Answer { number, answer },
++                message: Message::Answer { answer, .. },
+                 ..
+-            } if number == self.number() && !self.is_done() => {
++            } if !self.is_done() => {
+                 self.operations.pop_front();
+                 self.answers.push(answer);
+                 self.send()

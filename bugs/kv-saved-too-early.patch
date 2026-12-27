@@ -1,0 +1,23 @@
+A leader says saved before the change is confirmed
+
+diff --git a/crates/kv/src/server.rs b/crates/kv/src/server.rs
+index 78204e1..dea29b1 100644
+--- a/crates/kv/src/server.rs
++++ b/crates/kv/src/server.rs
+@@ -49,6 +49,16 @@ impl Server {
+                 if !self.raft.is_leader() {
+                     return vec![self.refuse(from, request.number)];
+                 }
++                if let Operation::Set { .. } = &request.operation {
++                    let answer = crate::Answer::Saved;
++                    let number = request.number;
++                    let request = Event::Requested(Command::Request(request));
++                    let mut actions: Vec<_> =
++                        self.raft.handle(request).into_iter().map(wrap).collect();
++                    let message = Message::Answer { number, answer };
++                    actions.push(Action::Send { to: from, message });
++                    return actions;
++                }
+                 self.raft
+                     .handle(Event::Requested(Command::Request(request)))
+             }

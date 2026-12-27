@@ -1,0 +1,19 @@
+A leader answers a get without asking the others
+
+diff --git a/crates/kv/src/server.rs b/crates/kv/src/server.rs
+index 78204e1..8345ee0 100644
+--- a/crates/kv/src/server.rs
++++ b/crates/kv/src/server.rs
+@@ -49,6 +49,12 @@ impl Server {
+                 if !self.raft.is_leader() {
+                     return vec![self.refuse(from, request.number)];
+                 }
++                if let Operation::Get { key } = &request.operation {
++                    let answer = crate::Answer::Value(self.store.value(key).map(str::to_string));
++                    let number = request.number;
++                    let message = Message::Answer { number, answer };
++                    return vec![Action::Send { to: from, message }];
++                }
+                 self.raft
+                     .handle(Event::Requested(Command::Request(request)))
+             }

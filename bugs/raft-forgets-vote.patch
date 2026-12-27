@@ -1,0 +1,15 @@
+A server doesn't save its vote
+
+diff --git a/crates/raft/src/lib.rs b/crates/raft/src/lib.rs
+index 188c413..1d1366a 100644
+--- a/crates/raft/src/lib.rs
++++ b/crates/raft/src/lib.rs
+@@ -504,7 +504,7 @@ impl<C: Command> Node for Raft<C> {
+             let (keep, entries) = self.log.take_unsaved();
+             let change = Change {
+                 term: self.term,
+-                voted_for: self.voted_for,
++                voted_for: None,
+                 keep,
+                 entries,
+             };

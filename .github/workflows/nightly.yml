@@ -23,3 +23,18 @@ jobs:
       - run: scripts/attack.sh "$((GITHUB_RUN_NUMBER * 1000000000))" "$MINUTES"
         env:
           MINUTES: ${{ inputs.minutes || '45' }}
+
+  planted-bugs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup show active-toolchain || rustup toolchain install
+      - name: Plant every known bug
+        shell: bash
+        run: |
+          echo '```text' >>"$GITHUB_STEP_SUMMARY"
+          status=0
+          scripts/plant-bugs.sh | tee -a "$GITHUB_STEP_SUMMARY" || status=$?
+          echo '```' >>"$GITHUB_STEP_SUMMARY"
+          exit "$status"

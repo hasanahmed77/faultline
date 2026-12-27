@@ -172,6 +172,10 @@ parts left out. The random choices are made in the same order as before, so ever
 **We leave out steps, but don't change them (FL-502).** Shorter waits or fewer servers could make failures simpler still. So far
 the results are small enough to read.
 
+**Planted bugs are patches that we choose by hand (FL-503).** Tools such as `cargo-mutants` make thousands of small changes by
+themselves. That finds more gaps, but each change needs a full test run, and many turn out to be harmless. Our bugs are
+real mistakes that people make in Raft, and the list runs in minutes.
+
 ## Open
 
 None right now.

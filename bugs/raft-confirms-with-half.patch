@@ -1,0 +1,15 @@
+Half of the servers are enough to confirm a change
+
+diff --git a/crates/raft/src/lib.rs b/crates/raft/src/lib.rs
+index 188c413..7fc7fb9 100644
+--- a/crates/raft/src/lib.rs
++++ b/crates/raft/src/lib.rs
+@@ -360,7 +360,7 @@ impl<C: Command> Raft<C> {
+         copied.push(self.log.len());
+         copied.sort_unstable();
+         // With 5 servers this is the third smallest, so 3 servers have at least this much.
+-        let index = copied[(copied.len() - 1) / 2];
++        let index = copied[copied.len() / 2];
+ 
+         // An entry from an earlier term can still be replaced, even when more than half have it. It's
+         // safe only once an entry from this term comes after it. See `docs/RAFT.md`.
