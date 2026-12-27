@@ -69,12 +69,14 @@ cargo test                         # every check
 | [docs/DESIGN.md](docs/DESIGN.md) | What we're building, why, and the open questions |
 | [docs/RAFT.md](docs/RAFT.md) | How Raft works, and the rules it must never break |
 | [docs/KV.md](docs/KV.md) | How `set` and `get` stay correct when servers fail |
+| [docs/STORAGE.md](docs/STORAGE.md) | How a log on disk survives half-finished writes |
 | [docs/WORKFLOW.md](docs/WORKFLOW.md) | How a story goes from idea to merged |
 | [docs/LEARNING.md](docs/LEARNING.md) | Each Rust and systems idea, explained where it was first used |
 | [docs/sprints/](docs/sprints/) | One page per sprint |
 | [docs/drills/](docs/drills/) | Bugs planted on purpose, and how they were traced |
 | [crates/sim](crates/sim) | The simulator |
 | [crates/raft](crates/raft) | The Raft algorithm |
+| [crates/storage](crates/storage) | The write-ahead log. The servers don't use it yet |
 | [crates/kv](crates/kv) | The database, and its clients |
 | [crates/cli](crates/cli) | The `faultline` command |
 

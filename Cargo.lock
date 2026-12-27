@@ -29,3 +29,10 @@ dependencies = [
 [[package]]
 name = "faultline-sim"
 version = "0.1.0"
+
+[[package]]
+name = "faultline-storage"
+version = "0.1.0"
+dependencies = [
+ "faultline-sim",
+]
