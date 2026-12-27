@@ -5,13 +5,14 @@ use std::time::Duration;
 use faultline_sim::network::NetworkConfig;
 use faultline_sim::node::NodeId;
 use faultline_sim::rng::Rng;
+use faultline_sim::seeds::seeds;
 use faultline_sim::trace::Record;
 
 use crate::checked::{Checked, Raft, healthy, seconds};
 
 #[test]
 fn a_healthy_cluster_elects_one_leader_and_keeps_it() {
-    for seed in 0..50 {
+    for seed in seeds(0..50) {
         for size in [1, 2, 3, 5, 7] {
             let mut cluster = Checked::new(seed, size, healthy());
             cluster.run_until(seconds(20));
@@ -28,7 +29,7 @@ fn a_healthy_cluster_elects_one_leader_and_keeps_it() {
 
 #[test]
 fn a_lost_leader_is_replaced_and_steps_down_when_it_returns() {
-    for seed in 0..100 {
+    for seed in seeds(0..100) {
         let mut cluster = Checked::new(seed, 5, healthy());
         cluster.run_until(seconds(20));
         let old = cluster.agreed_leader().expect("a leader");
@@ -58,7 +59,7 @@ fn a_lost_leader_is_replaced_and_steps_down_when_it_returns() {
 
 #[test]
 fn without_a_majority_nobody_leads() {
-    for seed in 0..100 {
+    for seed in seeds(0..100) {
         let mut cluster = Checked::new(seed, 4, healthy());
         // Two groups of two. Neither is more than half of four.
         for a in [0, 1] {
@@ -79,7 +80,7 @@ fn without_a_majority_nobody_leads() {
 fn the_rules_hold_through_random_faults_and_the_cluster_recovers() {
     let mut elections = 0;
     let mut crashes = 0;
-    for seed in 0..1_000 {
+    for seed in seeds(0..1_000) {
         let mut choices = Rng::new(seed);
         let size = 3 + choices.below(5) as u32;
         let config = NetworkConfig {
@@ -137,7 +138,7 @@ fn the_rules_hold_through_random_faults_and_the_cluster_recovers() {
 #[test]
 fn the_rules_hold_when_messages_are_very_late() {
     let mut elections = 0;
-    for seed in 0..500 {
+    for seed in seeds(0..500) {
         let config = NetworkConfig {
             min_delay: Duration::ZERO,
             max_delay: seconds(5),
@@ -154,7 +155,7 @@ fn the_rules_hold_when_messages_are_very_late() {
 /// asking for votes. A server that answers before saving is exposed.
 #[test]
 fn no_server_votes_twice_however_often_it_crashes() {
-    for seed in 0..300 {
+    for seed in seeds(0..300) {
         let mut choices = Rng::new(seed);
         let config = NetworkConfig {
             min_delay: Duration::ZERO,

@@ -22,21 +22,21 @@ cargo run -- database --seed 48213
 ```text
   0.000 s  client asks server 0: set balance 100
   1.533 s  server 3 is the LEADER of term 1
-  2.087 s  server 3 has it on disk (1 of 5)
-  2.101 s  server 4 has it on disk (2 of 5)
-  2.101 s  server 1 has it on disk (3 of 5)
-  2.108 s  server 0 has it on disk (4 of 5)
-  2.129 s  server 2 has it on disk (5 of 5)
-  2.164 s  client is told by server 3: saved (after asking 6 times)
+  2.600 s  server 3 has it on disk (1 of 5)
+  2.616 s  server 1 has it on disk (2 of 5)
+  2.642 s  server 4 has it on disk (3 of 5)
+  2.644 s  server 0 has it on disk (4 of 5)
+  2.644 s  server 2 has it on disk (5 of 5)
+  2.686 s  client is told by server 3: saved (after asking 7 times)
 
-  2.164 s  server 3 CRASHED
+  2.686 s  server 3 CRASHED
            still on disk at: server 0, server 1, server 2, server 4
 
-  2.164 s  client asks server 3: get balance
-  3.854 s  server 1 is the LEADER of term 2
-  4.530 s  client is told by server 1: balance is 100 (after asking 9 times)
+  2.686 s  client asks server 3: get balance
+  3.914 s  server 4 is the LEADER of term 2
+  4.976 s  client is told by server 4: balance is 100 (after asking 7 times)
 
-  4.530 s  server 3 restarted
+  4.976 s  server 3 restarted
 
 At the end:
   server 0: balance = 100
@@ -45,7 +45,7 @@ At the end:
   server 3: balance = 100
   server 4: balance = 100
 
-server 3 saved the value and crashed. server 1 took over, and answered: balance is 100.
+server 3 saved the value and crashed. server 4 took over, and answered: balance is 100.
 That's no accident. "Saved" means that more than half the servers have it, and a server
 without it can't get the votes of more than half to become leader.
 
@@ -60,6 +60,7 @@ cargo run -- run --seed 48213      # every message between two servers on a bad 
 cargo run --example ping_pong      # what happens when the link is cut and restored
 cargo run --example event_order    # events coming out in time order
 cargo test                         # every check
+scripts/attack.sh 1000000 5        # attack the database with new seeds for 5 minutes
 ```
 
 ## Find your way around
@@ -74,10 +75,13 @@ cargo test                         # every check
 | [docs/LEARNING.md](docs/LEARNING.md) | Each Rust and systems idea, explained where it was first used |
 | [docs/sprints/](docs/sprints/) | One page per sprint |
 | [docs/drills/](docs/drills/) | Bugs planted on purpose, and how they were traced |
+| [docs/postmortems/](docs/postmortems/) | Bugs that reached `main`, and what changed because of them |
 | [crates/sim](crates/sim) | The simulator |
 | [crates/raft](crates/raft) | The Raft algorithm |
 | [crates/storage](crates/storage) | The write-ahead log that servers keep their data in |
 | [crates/kv](crates/kv) | The database, and its clients |
 | [crates/cli](crates/cli) | The `faultline` command |
+
+Every night, [a job](.github/workflows/nightly.yml) attacks the database with seeds that were never tried before.
 
 The backlog lives in GitHub issues, and nowhere else.

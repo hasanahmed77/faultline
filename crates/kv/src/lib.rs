@@ -40,10 +40,19 @@ pub struct Request {
     pub operation: Operation,
 }
 
+/// What the servers' log holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Command {
+    Request(Request),
+    /// Changes nothing. Every new leader starts with one, because Raft lets a leader confirm older entries
+    /// only along with one of its own. Without it, they'd have to wait for the next request.
+    NewLeader,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Message {
     /// Between servers.
-    Raft(raft::Message<Request>),
+    Raft(raft::Message<Command>),
     /// From a client to a server.
     Request(Request),
     /// From the leader to a client.
@@ -53,7 +62,7 @@ pub enum Message {
 }
 
 /// One record on a server's disk. The data itself isn't there, because the log can rebuild it.
-pub type Saved = raft::Change<Request>;
+pub type Saved = raft::Change<Command>;
 
 /// Anyone who takes part in a run.
 #[derive(Debug)]

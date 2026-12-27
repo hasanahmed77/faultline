@@ -4,10 +4,11 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 use std::time::Duration;
 
-use faultline_kv::{Answer, Client, Member, Message, Operation, Request, Server, Store, cluster};
+use faultline_kv::{Answer, Client, Command, Member, Message, Operation, Server, Store, cluster};
 use faultline_sim::network::NetworkConfig;
 use faultline_sim::node::{Event, NodeId};
 use faultline_sim::rng::Rng;
+use faultline_sim::seeds::seeds;
 use faultline_sim::simulation::Simulation;
 use faultline_sim::trace::Record;
 
@@ -98,7 +99,7 @@ fn value(value: &str) -> Answer {
 
 #[test]
 fn a_value_can_be_read_back_even_after_the_leader_crashes() {
-    for seed in 0..50 {
+    for seed in seeds(0..50) {
         let mut database = Database::new(seed, 3, 2, healthy());
         let (writer, reader) = (NodeId(3), NodeId(4));
         database.simulation.request(writer, set("balance", 100));
@@ -116,9 +117,34 @@ fn a_value_can_be_read_back_even_after_the_leader_crashes() {
     }
 }
 
+/// Found by the first run with new seeds. The leader fails right after its last answer, before the others
+/// hear that the change is confirmed, and no client asks for anything afterwards.
+#[test]
+fn a_new_leader_confirms_earlier_changes_without_waiting_for_a_client() {
+    for seed in seeds(0..50) {
+        let mut database = Database::new(seed, 3, 1, healthy());
+        let client = NodeId(3);
+        database.simulation.request(client, set("x", "last"));
+        while !database.client(client).is_done() || database.client(client).answers().is_empty() {
+            assert!(database.simulation.step_until(seconds(60)), "seed {seed}");
+        }
+
+        let leader = database.leader().expect("a leader");
+        database.simulation.crash(leader);
+        database.run_for(seconds(20));
+
+        for server in database.servers() {
+            let id = server.raft().id();
+            if id != leader {
+                assert_eq!(server.store().value("x"), Some("last"), "seed {seed}: {id}");
+            }
+        }
+    }
+}
+
 #[test]
 fn nothing_is_answered_without_a_majority() {
-    for seed in 0..50 {
+    for seed in seeds(0..50) {
         let mut database = Database::new(seed, 3, 1, healthy());
         database.run_for(seconds(10));
         let leader = database.leader().expect("a leader");
@@ -142,7 +168,7 @@ fn nothing_is_answered_without_a_majority() {
 /// its data is old.
 #[test]
 fn a_replaced_leader_never_answers_with_an_old_value() {
-    for seed in 0..50 {
+    for seed in seeds(0..50) {
         let mut database = Database::new(seed, 5, 2, healthy());
         let (writer, reader) = (NodeId(5), NodeId(6));
         database.simulation.request(writer, set("x", "old"));
@@ -168,10 +194,10 @@ fn a_replaced_leader_never_answers_with_an_old_value() {
 
 /// The main attack. Several clients read and write the same few keys while servers crash, are cut off and
 /// lose messages. Afterwards, everything that clients saw must make sense.
-fn attack(seeds: Range<u64>) {
+fn attack(usual: Range<u64>) {
     let mut finished = 0;
     let mut repeated = 0;
-    for seed in seeds {
+    for seed in seeds(usual) {
         let mut choices = Rng::new(seed);
         let servers = 3 + choices.below(3) as u32;
         let clients = 2 + choices.below(3) as u32;
@@ -265,12 +291,15 @@ fn check_history(seed: u64, database: &Database) -> (usize, usize) {
     let mut order: BTreeMap<(NodeId, u64), (usize, Answer)> = BTreeMap::new();
     let mut repeats = 0;
     for (place, entry) in raft.log()[..raft.committed()].iter().enumerate() {
-        let Request { client, number, .. } = entry.command;
+        let Command::Request(request) = &entry.command else {
+            continue;
+        };
+        let (client, number) = (request.client, request.number);
         if order.contains_key(&(client, number)) {
             repeats += 1;
             continue;
         }
-        let answer = store.apply(&entry.command);
+        let answer = store.apply(request);
         let answer = answer.expect("a client sends its requests in order");
         order.insert((client, number), (place, answer));
     }

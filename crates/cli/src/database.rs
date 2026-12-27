@@ -5,7 +5,7 @@ use std::io::{self, Write};
 use std::time::Duration;
 
 use crate::args::ClusterOptions;
-use faultline_kv::{Answer, Member, Message, Operation, Request, Server, cluster};
+use faultline_kv::{Answer, Command, Member, Message, Operation, Request, Server, cluster};
 use faultline_sim::network::NetworkConfig;
 use faultline_sim::node::{Event, NodeId};
 use faultline_sim::simulation::Simulation;
@@ -228,8 +228,14 @@ fn servers(simulation: &Simulation<Member>) -> impl Iterator<Item = &Server> {
     })
 }
 
-fn is_set(request: &Request) -> bool {
-    matches!(request.operation, Operation::Set { .. })
+fn is_set(command: &Command) -> bool {
+    matches!(
+        command,
+        Command::Request(Request {
+            operation: Operation::Set { .. },
+            ..
+        })
+    )
 }
 
 fn in_words(answer: &Answer) -> String {

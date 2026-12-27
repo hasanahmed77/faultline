@@ -3,18 +3,18 @@
 use faultline_raft::{Index, Raft};
 use faultline_sim::node::{Action, Event, Node, NodeId};
 
-use crate::{Message, Operation, Request, Saved, Store};
+use crate::{Command, Message, Operation, Saved, Store};
 
 #[derive(Debug)]
 pub struct Server {
-    raft: Raft<Request>,
+    raft: Raft<Command>,
     store: Store,
     /// How many entries, from the start of the log, the store has carried out.
     applied: Index,
 }
 
 impl Server {
-    pub(crate) fn new(raft: Raft<Request>) -> Self {
+    pub(crate) fn new(raft: Raft<Command>) -> Self {
         Self {
             raft,
             store: Store::default(),
@@ -22,7 +22,7 @@ impl Server {
         }
     }
 
-    pub fn raft(&self) -> &Raft<Request> {
+    pub fn raft(&self) -> &Raft<Command> {
         &self.raft
     }
 
@@ -34,7 +34,8 @@ impl Server {
         &mut self,
         event: Event<Message, Operation>,
     ) -> Vec<Action<Message, Saved>> {
-        let raft_actions = match event {
+        let was_leader = self.raft.is_leader();
+        let mut raft_actions = match event {
             Event::Started => self.raft.handle(Event::Started),
             Event::Woke => self.raft.handle(Event::Woke),
             Event::Received {
@@ -48,11 +49,16 @@ impl Server {
                 if !self.raft.is_leader() {
                     return vec![self.refuse(from, request.number)];
                 }
-                self.raft.handle(Event::Requested(request))
+                self.raft
+                    .handle(Event::Requested(Command::Request(request)))
             }
             // Answers are for clients, and clients are the only ones that can be asked directly.
             Event::Received { .. } | Event::Requested(_) => Vec::new(),
         };
+
+        if self.raft.is_leader() && !was_leader {
+            raft_actions.extend(self.raft.handle(Event::Requested(Command::NewLeader)));
+        }
 
         let mut actions: Vec<_> = raft_actions.into_iter().map(wrap).collect();
         actions.extend(self.apply_confirmed());
@@ -78,7 +84,9 @@ impl Server {
     fn apply_confirmed(&mut self) -> Vec<Action<Message, Saved>> {
         let mut answers = Vec::new();
         for entry in &self.raft.log()[self.applied..self.raft.committed()] {
-            let request = &entry.command;
+            let Command::Request(request) = &entry.command else {
+                continue;
+            };
             let answer = self.store.apply(request);
             let is_mine = self.raft.is_leader() && entry.term == self.raft.term();
             if let Some(answer) = answer
@@ -97,7 +105,7 @@ impl Server {
 }
 
 /// Turns what Raft wants done into the same thing for this server.
-fn wrap(action: Action<faultline_raft::Message<Request>, Saved>) -> Action<Message, Saved> {
+fn wrap(action: Action<faultline_raft::Message<Command>, Saved>) -> Action<Message, Saved> {
     match action {
         Action::Save(saved) => Action::Save(saved),
         Action::Send { to, message } => Action::Send {
