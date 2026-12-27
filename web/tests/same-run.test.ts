@@ -23,7 +23,11 @@ function visit(seed: number): string {
   }
   cluster.restart(seed % SERVERS);
   cluster.read();
+  cluster.cutOff((seed + 2) % SERVERS);
   cluster.advance(5 * SECOND);
+  cluster.reconnect((seed + 2) % SERVERS);
+  cluster.seek(6.5);
+  cluster.advance(9 * SECOND);
   return cluster.fingerprint();
 }
 
@@ -35,4 +39,15 @@ test("a seed gives the same run in WebAssembly as in Rust", () => {
     const [seed, fingerprint] = line.split(" ");
     assert.equal(visit(Number(seed)), fingerprint, `seed ${seed}`);
   }
+});
+
+test("going back in a long run is quick enough to drag a slider", () => {
+  const cluster = new Cluster(1, SERVERS, 5);
+  for (let minute = 0; minute < 10; minute++) cluster.advance(60 * SECOND);
+  const start = performance.now();
+  cluster.seek(599);
+  const took = performance.now() - start;
+  console.log(`ten minutes replayed in ${took.toFixed(0)} ms`);
+  // Far more than it should take, so that a busy computer doesn't fail this.
+  assert.ok(took < 1000, `${took} ms`);
 });

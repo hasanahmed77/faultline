@@ -1,5 +1,7 @@
 //! Checks what a page sees, and that these runs are the ones a browser gets.
 
+use faultline_sim::rng::Rng;
+use faultline_sim::seeds::seeds;
 use faultline_web::{Cluster, Kind, State};
 
 const SECOND: u32 = 1_000_000;
@@ -39,7 +41,11 @@ fn visit(seed: u32) -> Cluster {
     }
     cluster.restart(seed % SERVERS);
     cluster.read();
+    cluster.cut_off((seed + 2) % SERVERS);
     cluster.advance(5 * SECOND);
+    cluster.reconnect((seed + 2) % SERVERS);
+    cluster.seek(6.5);
+    cluster.advance(9 * SECOND);
     cluster
 }
 
@@ -242,4 +248,184 @@ fn every_message_is_shown_once_with_its_fate() {
             "{kind:?}"
         );
     }
+}
+
+/// Lets some time pass, does something at random, or several things at the same moment, and lets more time pass.
+fn wander(cluster: &mut Cluster, rng: &mut Rng) {
+    cluster.advance(1 + rng.below(u64::from(SECOND)) as u32);
+    for _ in 0..rng.below(3) {
+        let server = rng.below(SERVERS.into()) as u32;
+        match rng.below(6) {
+            0 => cluster.save(rng.below(1000).to_string()),
+            1 => cluster.read(),
+            2 => cluster.crash(server),
+            3 => cluster.restart(server),
+            4 => cluster.cut_off(server),
+            _ => cluster.reconnect(server),
+        }
+        // A page that is paused still asks for no time to pass, once per frame.
+        if rng.chance(50) {
+            cluster.advance(0);
+        }
+    }
+    cluster.advance(1 + rng.below(u64::from(SECOND)) as u32);
+}
+
+/// Everything that a page can see of a cluster at one moment.
+fn everything(cluster: &Cluster) -> String {
+    let servers: Vec<_> = (0..SERVERS)
+        .map(|server| {
+            let id = (cluster.state(server), cluster.leader(server));
+            (
+                id,
+                cluster.term(server),
+                cluster.on_disk(server),
+                cluster.is_cut_off(server),
+            )
+        })
+        .collect();
+    let mine = (cluster.is_waiting(), cluster.answer(), cluster.seconds());
+    format!("{} {servers:?} {mine:?}", cluster.fingerprint())
+}
+
+#[test]
+fn going_back_and_forward_again_gives_the_same_run() {
+    for seed in seeds(0..300) {
+        let mut rng = Rng::new(seed);
+        let mut cluster = Cluster::new(seed as u32, SERVERS, 20);
+        let mut moments = vec![(cluster.seconds(), everything(&cluster))];
+        for _ in 0..15 {
+            wander(&mut cluster, &mut rng);
+            moments.push((cluster.seconds(), everything(&cluster)));
+        }
+        let end = cluster.end();
+        let news = cluster.take_news();
+
+        for _ in 0..6 {
+            let index = rng.below(15) as usize;
+            cluster.seek(moments[index].0);
+            assert_eq!(everything(&cluster), moments[index].1, "seed {seed}");
+            // Go on from there, at another pace than the first time.
+            let (next, expected) = &moments[index + 1];
+            while cluster.seconds() < *next {
+                let left = ((next - cluster.seconds()) * 1e6).round() as u32;
+                cluster.advance(left.min(1 + rng.below(300_000) as u32));
+            }
+            assert_eq!(everything(&cluster), *expected, "seed {seed}");
+            assert_eq!(cluster.end(), end);
+        }
+        cluster.seek(end);
+        assert_eq!(everything(&cluster), moments[15].1, "seed {seed}");
+        assert_eq!(
+            cluster.take_news(),
+            news,
+            "seed {seed}: all the news is told again"
+        );
+    }
+}
+
+#[test]
+fn doing_something_in_the_past_replaces_what_came_after() {
+    let mut cluster = Cluster::new(1, SERVERS, 5);
+    cluster.advance(3 * SECOND);
+    cluster.save("1".to_string());
+    cluster.advance(3 * SECOND);
+    assert_eq!(cluster.answer().as_deref(), Some("saved"));
+
+    cluster.seek(2.0);
+    assert_eq!((cluster.seconds(), cluster.end()), (2.0, 6.0));
+    assert_eq!(cluster.answer(), None);
+    cluster.save("2".to_string());
+    assert_eq!(cluster.end(), 2.0);
+    cluster.advance(10 * SECOND);
+    let news = cluster.take_news().into_iter();
+    let asked: Vec<_> = news
+        .filter(|news| news.text.starts_with("ask to save"))
+        .map(|news| news.text)
+        .collect();
+    assert_eq!(asked, ["ask to save 2"]);
+    assert_eq!(cluster.on_disk(0).as_deref(), Some("2"));
+}
+
+#[test]
+fn a_run_cannot_be_moved_outside_itself() {
+    let mut cluster = Cluster::new(1, SERVERS, 5);
+    cluster.advance(2 * SECOND);
+    for (to, expected) in [(99.0, 2.0), (-1.0, 0.0), (f64::NAN, 0.0), (1.25, 1.25)] {
+        cluster.seek(to);
+        assert_eq!(cluster.seconds(), expected);
+    }
+    assert_eq!(cluster.end(), 2.0);
+}
+
+#[test]
+fn after_a_jump_only_messages_that_may_still_be_on_their_way_are_told() {
+    let mut cluster = Cluster::new(1, SERVERS, 0);
+    cluster.advance(5 * SECOND);
+    let mut seen = false;
+    for step in 0..50 {
+        cluster.seek(4.0 + f64::from(step) / 100.0);
+        let messages = cluster.take_messages();
+        assert!(
+            messages
+                .iter()
+                .all(|message| message.sent > cluster.seconds() - 0.05)
+        );
+        seen |= !messages.is_empty();
+    }
+    assert!(seen);
+}
+
+#[test]
+fn a_leader_that_is_cut_off_cannot_save_and_is_replaced() {
+    for seed in 0..50 {
+        let mut cluster = Cluster::new(seed, SERVERS, 5);
+        let first = wait_for_leader(&mut cluster);
+        cluster.cut_off(first);
+        cluster.advance(10 * SECOND);
+        // It hears from nobody, so it still believes that it leads.
+        assert_eq!(cluster.state(first), State::Leader);
+        let second = (0..SERVERS)
+            .find(|server| *server != first && cluster.state(*server) == State::Leader)
+            .expect("the other four can elect a leader");
+        assert!(cluster.term(second) > cluster.term(first));
+
+        cluster.save("100".to_string());
+        cluster.advance(1);
+        assert_eq!(wait_for_answer(&mut cluster), "saved");
+        cluster.advance(SECOND);
+        assert_ne!(cluster.state(first), State::Down);
+
+        cluster.reconnect(first);
+        cluster.advance(5 * SECOND);
+        assert_eq!(
+            cluster.on_disk(first).as_deref(),
+            Some("100"),
+            "seed {seed}"
+        );
+        let leaders = (0..SERVERS).filter(|server| cluster.state(*server) == State::Leader);
+        assert_eq!(leaders.count(), 1, "seed {seed}");
+    }
+}
+
+#[test]
+fn servers_that_are_cut_off_can_still_reach_each_other() {
+    let mut cluster = Cluster::new(2, SERVERS, 0);
+    let others = |leader: u32| (1..SERVERS).map(move |step| (leader + step) % SERVERS);
+    let first = wait_for_leader(&mut cluster);
+    // Three on one side are more than half, so they get along without the old leader.
+    for server in others(first).take(3) {
+        cluster.cut_off(server);
+    }
+    cluster.advance(10 * SECOND);
+    assert!(
+        others(first)
+            .take(3)
+            .any(|server| cluster.state(server) == State::Leader)
+    );
+    assert!(
+        others(first)
+            .take(3)
+            .all(|server| cluster.is_cut_off(server))
+    );
 }

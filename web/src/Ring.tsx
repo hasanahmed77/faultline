@@ -1,5 +1,5 @@
 import { MessageMark } from "./Message.tsx";
-import type { View } from "./view.ts";
+import type { Server, View } from "./view.ts";
 import { State } from "./wasm/faultline_web.js";
 
 const NAMES: Record<State, string> = {
@@ -18,22 +18,23 @@ function place(id: number, size: number) {
 
 type Props = {
   view: View;
-  onCrash: (server: number) => void;
-  onRestart: (server: number) => void;
+  /** Says what a click on a server does, and does it. */
+  action: (server: Server) => { name: string; run: () => void };
 };
 
-export function Ring({ view, onCrash, onRestart }: Props) {
+export function Ring({ view, action }: Props) {
   const { servers, messages, seconds } = view;
   const size = servers.length;
   return (
     <div className="ring">
       {/* A line from each server to the one it takes for its leader. */}
       <svg viewBox="0 0 100 100" aria-hidden="true">
-        {servers.map(({ id, leader }) => {
+        {servers.map(({ id, leader, isCutOff }) => {
           if (leader === undefined || leader === id) return null;
+          const isCut = isCutOff !== servers[leader]?.isCutOff;
           const from = place(id, size);
           const to = place(leader, size);
-          return <line key={id} x1={from.x} y1={from.y} x2={to.x} y2={to.y} />;
+          return <line key={id} className={isCut ? "cut" : undefined} x1={from.x} y1={from.y} x2={to.x} y2={to.y} />;
         })}
         {messages.map((message) => (
           <MessageMark
@@ -46,21 +47,23 @@ export function Ring({ view, onCrash, onRestart }: Props) {
         ))}
       </svg>
       <div className="visitor-spot">You</div>
-      {servers.map(({ id, state, term, onDisk }) => {
+      {servers.map((server) => {
+        const { id, state, term, onDisk, isCutOff } = server;
         const { x, y } = place(id, size);
         const isDown = state === State.Down;
+        const { name, run } = action(server);
         return (
           <button
             key={id}
             type="button"
-            className={`server ${State[state].toLowerCase()}`}
+            className={`server ${State[state].toLowerCase()}${isCutOff ? " cut-off" : ""}`}
             style={{ left: `${x}%`, top: `${y}%` }}
-            onClick={() => (isDown ? onRestart(id) : onCrash(id))}
-            aria-label={`Server ${id}: ${NAMES[state]}, term ${term}, ${onDisk === undefined ? "nothing" : `balance ${onDisk}`} on disk. ${isDown ? "Restart" : "Crash"} it`}
+            onClick={run}
+            aria-label={`Server ${id}: ${NAMES[state]}, term ${term}, ${onDisk === undefined ? "nothing" : `balance ${onDisk}`} on disk${isCutOff ? ", cut off" : ""}. ${name} it`}
           >
             <strong>{id}</strong>
             <span>{NAMES[state]}</span>
-            <small>{isDown ? "Restart" : `Term ${term}`}</small>
+            <small>{isCutOff ? "Cut off" : isDown ? "Restart" : `Term ${term}`}</small>
             {onDisk !== undefined && <span className="disk">{onDisk}</span>}
           </button>
         );

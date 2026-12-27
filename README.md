@@ -64,7 +64,7 @@ scripts/attack.sh 1000000 5        # attack the database with new seeds for 5 mi
 scripts/plant-bugs.sh              # break the code in 32 ways, and see whether the tests notice
 ```
 
-In a web page, where you save a balance, crash the leader and watch every message (needs Node 23.6 or newer; the first start takes a few minutes):
+In a web page, where you save a balance, crash the leader, watch every message and drag time back (needs Node 23.6 or newer; the first start takes a few minutes):
 
 ```bash
 cd web && npm install && npm run dev

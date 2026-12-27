@@ -519,3 +519,24 @@ state, with time as part of the state.
 
 **Durable and confirmed are different:** *durable* means one server has it on disk. *Confirmed* means more than half have. Only the
 second survives losing a server, so only then does a client hear "saved".
+
+## FL-603: going back in time
+
+**`*self = Self { .. }`:** a method can replace the whole object it belongs to. We use it to start a run again. In JavaScript you'd have to
+reset every field, and could forget one.
+
+**`std::mem::take`:** moves a value out and leaves an empty one behind. Rust doesn't let you take something out of a struct and leave a
+hole, so this fills it.
+
+**Let chains:** `while let Some(x) = next && x.time <= target` goes on for as long as there is a next one *and* it's due.
+
+### The systems ideas
+
+**Deterministic replay:** store the causes and not the results. If the same causes always give the same results, a seed and a few clicks
+are as good as a recording. Debuggers such as `rr` work like this, and so do replays in many games.
+
+**Split brain:** two parts of a system that can't reach each other, and each believes that it's in charge. Raft doesn't prevent the
+belief. It makes it harmless, because saving takes more than half the servers, and there's only one such half.
+
+**Optimistic update:** show what the user chose at once, before the real answer is there. Without it, our slider jumped back for a
+moment and lost quick clicks. React has `useOptimistic` for this.

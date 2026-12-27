@@ -10,6 +10,8 @@ export type Server = {
   leader: number | undefined;
   /** The newest balance on its disk. */
   onDisk: string | undefined;
+  /** Whether it can reach only the visitor, and others that are cut off too. */
+  isCutOff: boolean;
 };
 
 export type Message = {
@@ -24,6 +26,8 @@ export type Message = {
 
 export type View = {
   seconds: number;
+  /** The latest moment that this run ever got to. It's later than `seconds` after going back in time. */
+  end: number;
   servers: Server[];
   /** The messages that are on their way. */
   messages: Message[];
@@ -43,9 +47,11 @@ export function look(cluster: Cluster, size: number, messages: Message[]): View 
     term: cluster.term(id),
     leader: cluster.leader(id),
     onDisk: cluster.onDisk(id),
+    isCutOff: cluster.isCutOff(id),
   }));
   return {
     seconds: cluster.seconds(),
+    end: cluster.end(),
     servers,
     messages,
     isWaiting: cluster.isWaiting(),
@@ -74,18 +80,28 @@ export function travel(message: Message, seconds: number, from: Point, to: Point
 
 /** Says in one sentence how the cluster is doing. */
 export function summary({ servers }: Pick<View, "servers">): string {
-  const up = servers.filter((server) => server.state !== State.Down).length;
   const needed = Math.floor(servers.length / 2) + 1;
+  const up = servers.filter((server) => server.state !== State.Down);
+  /** How many servers can work together with this one, itself included. */
+  const groupOf = (server: Server) => up.filter((other) => other.isCutOff === server.isCutOff).length;
   // An old leader can go on believing that it leads. The latest term is the one that counts.
-  const leader = servers
-    .filter((server) => server.state === State.Leader)
-    .reduce<Server | undefined>((best, server) => (best && best.term > server.term ? best : server), undefined);
+  const leaders = up.filter((server) => server.state === State.Leader).sort((a, b) => b.term - a.term);
 
-  if (up < needed) {
-    const counts = `${up} of ${servers.length} servers ${up === 1 ? "is" : "are"} up, and it takes ${needed}`;
-    return leader
-      ? `Server ${leader.id} still leads, but can't save anything: only ${counts}.`
-      : `Nobody can lead: only ${counts}. Restart one.`;
+  const leader = leaders.find((server) => groupOf(server) >= needed);
+  if (leader) return `Server ${leader.id} leads, in term ${leader.term}.`;
+
+  const largest = Math.max(0, ...up.map(groupOf));
+  const believer = leaders[0];
+  if (largest >= needed) {
+    return believer
+      ? `Server ${believer.id} still believes that it leads, but it can't reach enough others to save anything.`
+      : "No leader. Someone will soon ask for votes.";
   }
-  return leader ? `Server ${leader.id} leads, in term ${leader.term}.` : "No leader. Someone will soon ask for votes.";
+  const counts =
+    up.length < needed
+      ? `${up.length} of ${servers.length} servers ${up.length === 1 ? "is" : "are"} up`
+      : `${largest} of ${servers.length} servers can reach each other`;
+  return believer
+    ? `Server ${believer.id} still leads, but can't save anything: only ${counts}, and it takes ${needed}.`
+    : `Nobody can lead: only ${counts}, and it takes ${needed}.`;
 }
