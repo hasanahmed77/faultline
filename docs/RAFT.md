@@ -61,6 +61,9 @@ answers anyone:
 - **its vote**, or it could vote again in the same term;
 - **its log**, or it could lose a change that it promised to keep.
 
+Each step that changes any of these adds **one record** to the server's log file, with only what changed. After a crash, the
+server reads its records from the start to get everything back. [STORAGE.md](STORAGE.md) has the details.
+
 Being leader isn't saved, and neither is which entries are confirmed. A restarted server is always a follower, and
 learns the rest from the leader.
 
@@ -82,7 +85,5 @@ so the tests give the cluster a fixed amount of simulated time to settle.
 
 ## Not built yet
 
-The whole log is saved again for every change, and never gets shorter. The storage part of M2 has to fix the first.
-
-A simulated save either happens completely or not at all. Real disks can stop halfway through a write, and
-the storage part of M2 has to deal with that.
+The file and the log never get shorter, so a server that has run for long takes long to restart. Raft's answer is a
+snapshot of the data that replaces old entries.

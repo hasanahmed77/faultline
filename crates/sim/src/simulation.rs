@@ -2,6 +2,9 @@
 
 use std::time::Duration;
 
+use faultline_storage::{Encode, Wal};
+
+use crate::disk::File;
 use crate::event_queue::EventQueue;
 use crate::network::{Delivery, Network, NetworkConfig};
 use crate::node::{Action, Event, Node, NodeId};
@@ -15,14 +18,17 @@ pub struct Simulation<N: Node> {
     network: Network,
     queue: EventQueue<Pending<N::Message, N::Request>>,
     timer_rng: Rng,
-    machines: Vec<Machine<N::Saved>>,
+    disk_rng: Rng,
+    machines: Vec<Machine>,
     trace: Vec<Entry<N::Message, N::Saved, N::Request>>,
 }
 
 /// The computer that a node runs on.
 #[derive(Debug, Clone, Default)]
-struct Machine<S> {
-    disk: S,
+struct Machine {
+    file: File,
+    /// Where the log in the file ends.
+    wal: Wal,
     is_down: bool,
     /// How many times the alarm was set or cancelled. Only the latest setting may go off.
     alarm_setting: u64,
@@ -47,6 +53,7 @@ impl<N: Node> Simulation<N> {
         let mut seeds = Rng::new(seed);
         let network = Network::new(config, Rng::new(seeds.next_u64()));
         let timer_rng = Rng::new(seeds.next_u64());
+        let disk_rng = Rng::new(seeds.next_u64());
 
         let mut queue = EventQueue::new();
         for (id, _) in (0..).zip(&nodes) {
@@ -61,6 +68,7 @@ impl<N: Node> Simulation<N> {
             network,
             queue,
             timer_rng,
+            disk_rng,
             trace: Vec::new(),
         }
     }
@@ -151,13 +159,24 @@ impl<N: Node> Simulation<N> {
         machine.alarm_setting += 1;
         machine.crash_after = None;
 
+        machine.file.crash(&mut self.disk_rng);
+        let opened =
+            Wal::open(machine.file.contents()).expect("a crash can't damage synced records");
+        machine.wal = opened.wal;
+        machine.file.truncate(opened.wal.end());
+        machine.file.sync();
+        let saved = opened.records.iter().map(|record| {
+            N::Saved::from_bytes(record).expect("a whole record holds what was saved")
+        });
+
         let node = &mut self.nodes[id.0 as usize];
-        *node = node.restart(machine.disk.clone());
+        *node = node.restart(saved.collect());
         self.record(Record::Crashed(id));
     }
 
     /// Makes a node crash while it handles its next event, after it has carried out `actions` of the
-    /// actions it asks for. If it asks for fewer, it crashes after the last one.
+    /// actions it asks for. If the one after those is a save, the crash comes in the middle of it. If the
+    /// node asks for fewer, it crashes after the last one.
     ///
     /// This is how to find out whether a node does things in a safe order.
     pub fn crash_during_next_event(&mut self, id: NodeId, actions: usize) {
@@ -196,11 +215,16 @@ impl<N: Node> Simulation<N> {
 
         let mut actions = self.nodes[id.0 as usize].handle(event);
         let crash_after = self.machines[id.0 as usize].crash_after;
+        let mut interrupted = None;
         if let Some(limit) = crash_after {
-            actions.truncate(limit);
+            interrupted = actions.drain(limit.min(actions.len())..).next();
         }
         for action in actions {
             self.carry_out(id, action);
+        }
+        if let Some(Action::Save(saved)) = interrupted {
+            // Written but never synced, so the crash decides what is left of it.
+            self.write(id, &saved);
         }
         if crash_after.is_some() {
             self.crash(id);
@@ -210,7 +234,8 @@ impl<N: Node> Simulation<N> {
     fn carry_out(&mut self, id: NodeId, action: Action<N::Message, N::Saved>) {
         match action {
             Action::Save(saved) => {
-                self.machines[id.0 as usize].disk = saved.clone();
+                self.write(id, &saved);
+                self.machines[id.0 as usize].file.sync();
                 self.record(Record::Saved { node: id, saved });
             }
             Action::Send { to, message } => {
@@ -233,6 +258,13 @@ impl<N: Node> Simulation<N> {
                 self.set_alarm(id, delay);
             }
         }
+    }
+
+    /// Adds a record to a node's log. It isn't safe until the file is synced.
+    fn write(&mut self, id: NodeId, saved: &N::Saved) {
+        let machine = &mut self.machines[id.0 as usize];
+        let bytes = machine.wal.add(&saved.to_bytes());
+        machine.file.append(&bytes);
     }
 
     fn set_alarm(&mut self, node: NodeId, delay: Duration) {

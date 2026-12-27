@@ -142,6 +142,17 @@ right after a crash, but after disk damage it throws away data that was confirme
 **We write our own CRC-32 (FL-401).** It's about ten lines, matches the usual test values, and is worth understanding. If
 checksums ever show up in a profile, the `crc32fast` crate is much faster.
 
+**The simulator writes and syncs, and nodes only say what to save (FL-402).** Nodes could have asked for writes and syncs
+themselves, but then each kind of node would need the same code to get the order right. A real server would have one
+loop that does what the simulator does here.
+
+**A record holds one step's changes, not the whole state (FL-402).** Saving everything each time is simpler, and was what
+we did before, but the work grows with the log.
+
+**We turn values into bytes with our own small trait (FL-402).** The usual choice is the `serde` library. Ours has a few
+types and is easy to follow. It has no version number in it, so a change to the format can't read old files. That has to
+change before anyone keeps real data in it.
+
 ## Open
 
 None right now.

@@ -4,11 +4,13 @@
 //! the caller. `docs/STORAGE.md` explains the format and what it can and can't notice.
 
 mod checksum;
+mod encode;
 
 use std::error::Error;
 use std::fmt;
 
 use checksum::crc32;
+pub use encode::Encode;
 
 /// The length and the checksum, 4 bytes each, that come before every record.
 const HEADER: usize = 8;

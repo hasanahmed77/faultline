@@ -136,7 +136,8 @@ fn no_confirmed_change_is_lost_through_random_faults() {
                 1 => cluster.set_isolated(id, false),
                 2 => cluster.simulation.crash(id),
                 3 => {
-                    let actions = choices.below(6) as usize;
+                    // Often 0, because servers save first, and a crash halfway through a save is the worst kind.
+                    let actions = choices.below(6).saturating_sub(2) as usize;
                     cluster.simulation.crash_during_next_event(id, actions);
                 }
                 _ => cluster.simulation.restart(id),

@@ -99,7 +99,8 @@ fn the_rules_hold_through_random_faults_and_the_cluster_recovers() {
                 1 => cluster.set_isolated(id, false),
                 2 => cluster.simulation.crash(id),
                 3 => {
-                    let actions = choices.below(9) as usize;
+                    // Often 0, because servers save first, and a crash halfway through a save is the worst kind.
+                    let actions = choices.below(9).saturating_sub(4) as usize;
                     cluster.simulation.crash_during_next_event(id, actions);
                 }
                 _ => cluster.simulation.restart(id),
@@ -170,7 +171,7 @@ fn no_server_votes_twice_however_often_it_crashes() {
             for id in (0..size).map(NodeId) {
                 cluster.simulation.restart(id);
                 if choices.chance(50) {
-                    let actions = 1 + choices.below(3) as usize;
+                    let actions = choices.below(4) as usize;
                     cluster.simulation.crash_during_next_event(id, actions);
                 }
             }

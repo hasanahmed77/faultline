@@ -137,7 +137,7 @@ impl Node for Burst {
         }
     }
 
-    fn restart(&self, (): ()) -> Self {
+    fn restart(&self, _: Vec<()>) -> Self {
         unreachable!("this node never crashes")
     }
 }
@@ -191,7 +191,7 @@ impl Node for Sleeper {
         }
     }
 
-    fn restart(&self, (): ()) -> Self {
+    fn restart(&self, _: Vec<()>) -> Self {
         unreachable!("this node never crashes")
     }
 }
@@ -255,14 +255,14 @@ impl Node for Counter {
         }
     }
 
-    fn restart(&self, saved: u32) -> Self {
-        Self(saved)
+    fn restart(&self, saved: Vec<u32>) -> Self {
+        Self(saved.last().copied().unwrap_or(0))
     }
 }
 
 /// Returns a counter that has just counted to 3, half a second ago.
-fn counter() -> Simulation<Counter> {
-    let mut simulation = Simulation::new(1, config(0), vec![Counter(0)]);
+fn counter(seed: u64) -> Simulation<Counter> {
+    let mut simulation = Simulation::new(seed, config(0), vec![Counter(0)]);
     simulation.run_until(Duration::from_millis(3_500));
     assert_eq!(simulation.node(A).0, 3);
     simulation
@@ -270,7 +270,7 @@ fn counter() -> Simulation<Counter> {
 
 #[test]
 fn a_crashed_node_does_nothing_until_it_restarts_with_what_it_saved() {
-    let mut simulation = counter();
+    let mut simulation = counter(1);
 
     simulation.crash(A);
     simulation.run_until(Duration::from_millis(10_200));
@@ -286,7 +286,7 @@ fn a_crashed_node_does_nothing_until_it_restarts_with_what_it_saved() {
 
 #[test]
 fn restarting_at_once_does_not_bring_back_the_old_alarm() {
-    let mut simulation = counter();
+    let mut simulation = counter(1);
     simulation.crash(A);
     simulation.restart(A);
 
@@ -297,19 +297,36 @@ fn restarting_at_once_does_not_bring_back_the_old_alarm() {
 }
 
 #[test]
-fn a_crash_can_come_before_or_after_a_save() {
-    for (actions, remembered) in [(0, 3), (1, 4), (99, 4)] {
-        let mut simulation = counter();
-        simulation.crash_during_next_event(A, actions);
-        simulation.run_until(Duration::from_secs(10));
+fn a_crash_after_a_save_keeps_it() {
+    for actions in [1, 99] {
+        for seed in 0..50 {
+            let mut simulation = counter(seed);
+            simulation.crash_during_next_event(A, actions);
+            simulation.run_until(Duration::from_secs(10));
 
-        assert_eq!(simulation.node(A).0, remembered, "after {actions} actions");
+            assert_eq!(simulation.node(A).0, 4, "after {actions} actions");
+        }
     }
+}
+
+/// The new record may or may not have reached the disk, but it's never half there, and older ones are safe.
+#[test]
+fn a_crash_in_the_middle_of_a_save_keeps_all_of_it_or_nothing() {
+    let after_crash = |seed| {
+        let mut simulation = counter(seed);
+        simulation.crash_during_next_event(A, 0);
+        simulation.run_until(Duration::from_secs(10));
+        simulation.node(A).0
+    };
+    let kept: Vec<u32> = (0..200).map(after_crash).collect();
+
+    assert!(kept.iter().all(|count| [3, 4].contains(count)), "{kept:?}");
+    assert!(kept.contains(&3) && kept.contains(&4));
 }
 
 #[test]
 fn a_planned_crash_can_be_cancelled() {
-    let mut simulation = counter();
+    let mut simulation = counter(1);
     simulation.crash_during_next_event(A, 0);
     simulation.restart(A);
     simulation.run_until(Duration::from_millis(5_500));

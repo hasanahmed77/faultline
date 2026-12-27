@@ -64,16 +64,18 @@ impl Checked {
         }
     }
 
-    /// Checks what servers sent and saved during the last event. Returns whether any saved something.
+    /// Checks what servers sent and saved during the last event. Returns whether any disk may have changed.
     fn check_trace(&mut self) -> bool {
         let trace = self.simulation.trace();
         let mut has_saved = false;
         for entry in &trace[self.trace_read..] {
             let at = format_args!("seed {}, {:?}", self.seed, entry.time);
             let (from, term, choice) = match &entry.record {
-                Record::Saved { node, saved } => {
+                // A crash can leave a save on disk that was never reported as done.
+                Record::Saved { node, .. } | Record::Crashed(node) => {
                     has_saved = true;
-                    check_log(&mut self.written, &saved.log, *node, at);
+                    let log = self.simulation.node(*node).log();
+                    check_log(&mut self.written, log, *node, at);
                     continue;
                 }
                 // Asking for votes is a promise to vote for oneself.

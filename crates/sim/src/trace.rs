@@ -25,7 +25,7 @@ pub enum Record<M, S = (), R = ()> {
         message: M,
         delivery: Delivery,
     },
-    /// A node wrote to its disk.
+    /// A node added a record to its log, and it's safely on disk.
     Saved { node: NodeId, saved: S },
     /// A node crashed, and lost everything it hadn't saved.
     Crashed(NodeId),

@@ -384,3 +384,26 @@ reason why saving to a database is slower than changing a variable.
 network packets all use them.
 
 **Append-only:** adding to the end never touches what was there before, so a crash can only harm the newest part.
+
+## FL-402: servers on the write-ahead log
+
+**Turning values into bytes** is called **serialising**. `JSON.stringify` and `JSON.parse` do it with text. Our `Encode` trait does it
+with bytes, which are smaller and can't lose the difference between types. In real projects most people use a library
+called `serde`.
+
+**Default methods in a trait:** `Encode` asks each type for `encode` and `decode`, and gives `to_bytes` and `from_bytes` for free,
+written in terms of those two. An abstract class can do the same in TypeScript.
+
+**The compiler finds the right `decode`:** in `term: Encode::decode(input)?` nobody says which type to read. Rust sees that `term` is a
+number and picks that version.
+
+**Private fields as protection:** `Log` has its own file, and its list can only be changed with `push` and `truncate`. Both note what
+isn't on disk yet, so no code elsewhere can change the list and forget to save it.
+
+### The systems ideas
+
+**Event sourcing:** store what happened, and work out the current state by going through it again. Our servers do this
+with their files. Bank accounts work this way too: the balance is the sum of the transactions.
+
+**All or nothing:** things that belong together go in one record, so a crash can't separate them. It's the idea behind a
+database transaction.

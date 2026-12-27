@@ -76,7 +76,7 @@ cargo test                         # every check
 | [docs/drills/](docs/drills/) | Bugs planted on purpose, and how they were traced |
 | [crates/sim](crates/sim) | The simulator |
 | [crates/raft](crates/raft) | The Raft algorithm |
-| [crates/storage](crates/storage) | The write-ahead log. The servers don't use it yet |
+| [crates/storage](crates/storage) | The write-ahead log that servers keep their data in |
 | [crates/kv](crates/kv) | The database, and its clients |
 | [crates/cli](crates/cli) | The `faultline` command |
 
