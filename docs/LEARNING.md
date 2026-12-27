@@ -476,3 +476,30 @@ during the tests. This says whether anyone would *notice* if the line were wrong
 code isn't needed, or is there for speed only.
 
 **Patch:** a file that describes a change, as `git diff` prints it. `git apply` carries it out, and `git apply -R` undoes it.
+
+## FL-601: the web page
+
+**WebAssembly:** a format for compiled code that browsers can run next to JavaScript. Rust, C++ and Go can compile to it. The
+file is binary, so nobody reads it, and it can only do what the page lets it. Figma uses it for its editor.
+
+**`wasm-bindgen`:** WebAssembly itself only passes numbers. This library writes the code on both sides that turns a `String` or a
+struct into numbers and back, and it writes TypeScript types too. `#[wasm_bindgen]` marks what the page may use.
+
+**Attributes that write code:** `#[wasm_bindgen]` and `#[derive(Debug)]` run while compiling, and add code to ours. They're called
+macros. Decorators in TypeScript look alike, but run when the program does.
+
+**Target:** the kind of machine to compile for. The same source becomes a Mac program or a `.wasm` file, depending on the target.
+
+**`cdylib`:** tells Rust to make a library that other languages can load, instead of one for Rust only.
+
+**Freeing by hand:** Rust objects that JavaScript holds aren't cleaned up like other JavaScript objects, so the page calls
+`cluster.free()` when it's done. In React, that belongs in the function that `useEffect` returns.
+
+### The systems ideas
+
+**One source of truth:** the rules live in Rust, and the page only shows them. If both sides knew the rules, they would drift apart.
+It's the same reason to check a price on the server and not trust the browser.
+
+**Golden file:** a saved result that later runs are compared with. Snapshot tests in Jest are the same thing.
+
+**End-to-end test:** a real browser opens the page, clicks and reads, as a visitor would. We use Playwright.

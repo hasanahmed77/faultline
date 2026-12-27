@@ -123,6 +123,15 @@ impl<N: Node> Simulation<N> {
         &self.nodes[id.0 as usize]
     }
 
+    /// Returns `false` from the moment a node crashes until it restarts.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no node with this id.
+    pub fn is_up(&self, id: NodeId) -> bool {
+        !self.machines[id.0 as usize].is_down
+    }
+
     /// Returns everything that has happened so far, in order.
     pub fn trace(&self) -> &[Entry<N::Message, N::Saved, N::Request>] {
         &self.trace

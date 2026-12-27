@@ -1,0 +1,210 @@
+:root {
+  color-scheme: light dark;
+  --stage: #00463c;
+  --on-stage: #ffffff;
+  --leader: #e6f5c8;
+  --trouble: #ff7a66;
+  --page: light-dark(#ffffff, #0b1513);
+  --ink: light-dark(#10211d, #e8efec);
+  --quiet: light-dark(#4b5f59, #a3b5af);
+  --rule: light-dark(#d5dedb, #2a3a36);
+  font: 16px/1.55 "Inter Tight", Inter, system-ui, sans-serif;
+}
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+}
+h1 {
+  margin: 0;
+  font-size: clamp(32px, 6vw, 48px);
+  line-height: 1.05;
+}
+h2 {
+  margin: 0;
+  font-size: 22px;
+}
+p {
+  max-width: 65ch;
+}
+header,
+footer {
+  padding: 28px max(5vw, 16px);
+}
+header p {
+  margin: 10px 0 0;
+  font-size: 18px;
+}
+footer {
+  border-top: 1px solid var(--rule);
+}
+a {
+  color: inherit;
+}
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+}
+.loading {
+  padding: 28px max(5vw, 16px);
+}
+
+.stage {
+  padding: 20px 16px 28px;
+  background: var(--stage);
+  color: var(--on-stage);
+}
+.ring {
+  position: relative;
+  width: min(100%, 520px);
+  aspect-ratio: 1;
+  margin: 0 auto;
+}
+.ring svg {
+  position: absolute;
+  inset: 0;
+}
+.ring line {
+  stroke: var(--leader);
+  stroke-width: 0.6;
+  opacity: 0.6;
+}
+.server {
+  position: absolute;
+  display: grid;
+  place-content: center;
+  width: 25%;
+  aspect-ratio: 1;
+  padding: 0;
+  translate: -50% -50%;
+  border: 2px solid var(--on-stage);
+  border-radius: 50%;
+  background: var(--stage);
+  color: var(--on-stage);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.25;
+  cursor: pointer;
+}
+.server strong {
+  font-size: clamp(20px, 5vw, 30px);
+  line-height: 1.1;
+}
+.server small {
+  font-size: inherit;
+}
+.server.leader {
+  border-color: var(--leader);
+  background: var(--leader);
+  color: #10211d;
+}
+.server.candidate {
+  border-style: dashed;
+  border-color: var(--leader);
+}
+.server.down {
+  border-color: var(--trouble);
+  color: var(--trouble);
+}
+.server:hover {
+  outline: 3px solid var(--trouble);
+  outline-offset: 3px;
+}
+.server.down:hover {
+  outline-color: var(--leader);
+}
+:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 3px;
+}
+.stage :focus-visible {
+  outline-color: var(--on-stage);
+}
+.summary {
+  /* Room for two lines, so that the buttons don't jump. */
+  min-height: 3.1em;
+  margin: 12px auto;
+  text-align: center;
+  font-size: 18px;
+}
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.controls button {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--on-stage);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.controls button:hover {
+  background: var(--on-stage);
+  color: var(--stage);
+}
+.controls fieldset {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 6px;
+  border: 0;
+}
+.controls legend {
+  float: left;
+  padding: 0;
+}
+.controls label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.controls input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--leader);
+}
+
+.log {
+  padding: 28px max(16px, 2.5vw);
+}
+.clock {
+  margin: 4px 0 12px;
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+.log ol {
+  max-height: 520px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.log li {
+  display: grid;
+  grid-template-columns: 5.5em minmax(0, 1fr);
+  padding: 7px 0;
+  border-top: 1px solid var(--rule);
+}
+.log time {
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 800px) {
+  main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
