@@ -12,6 +12,8 @@ pub struct File {
     written: Vec<u8>,
     /// What is certain to survive a crash.
     synced: Vec<u8>,
+    /// Whether bytes were removed since the last sync.
+    is_cut: bool,
 }
 
 impl File {
@@ -20,18 +22,26 @@ impl File {
     }
 
     /// Adds bytes to the end.
+    ///
+    /// # Panics
+    ///
+    /// Panics if bytes were removed and the file wasn't synced since. A crash could then mix the removed bytes
+    /// with the new ones, and bring back a record that was dropped.
     pub fn append(&mut self, bytes: &[u8]) {
+        assert!(!self.is_cut, "sync after removing bytes, before adding any");
         self.written.extend_from_slice(bytes);
     }
 
     /// Removes everything after the first `len` bytes.
     pub fn truncate(&mut self, len: usize) {
+        self.is_cut |= len < self.written.len();
         self.written.truncate(len);
     }
 
     /// Waits until everything so far is safely on the disk.
     pub fn sync(&mut self) {
         self.synced.clone_from(&self.written);
+        self.is_cut = false;
     }
 
     /// Cuts the power. Bytes that have changed since the last sync may be new, old or nonsense, and the file
@@ -44,6 +54,7 @@ impl File {
         };
         self.synced.clone_from(&survivor);
         self.written = survivor;
+        self.is_cut = false;
     }
 
     fn torn(&self, rng: &mut Rng) -> Vec<u8> {
@@ -139,6 +150,20 @@ mod tests {
             file.contents().len() == 700
         };
         assert!((0..100).any(is_back));
+    }
+
+    #[test]
+    fn a_cut_must_be_synced_before_anything_is_added() {
+        let mut file = file(700, 0);
+        file.truncate(700);
+        file.append(&[1]); // Nothing was removed, so this is fine.
+        file.truncate(100);
+        file.sync();
+        file.append(&[1]);
+
+        file.truncate(50);
+        let add = std::panic::AssertUnwindSafe(|| file.append(&[1]));
+        assert!(std::panic::catch_unwind(add).is_err());
     }
 
     #[test]

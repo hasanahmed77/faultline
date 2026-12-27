@@ -1,0 +1,14 @@
+A restarted server doesn't sync after it removes half a record
+
+diff --git a/crates/sim/src/simulation.rs b/crates/sim/src/simulation.rs
+index 15ea00b..1ebe3fd 100644
+--- a/crates/sim/src/simulation.rs
++++ b/crates/sim/src/simulation.rs
+@@ -173,7 +173,6 @@ impl<N: Node> Simulation<N> {
+             Wal::open(machine.file.contents()).expect("a crash can't damage synced records");
+         machine.wal = opened.wal;
+         machine.file.truncate(opened.wal.end());
+-        machine.file.sync();
+         let saved = opened.records.iter().map(|record| {
+             N::Saved::from_bytes(record).expect("a whole record holds what was saved")
+         });
