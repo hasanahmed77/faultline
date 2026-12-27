@@ -166,6 +166,12 @@ older check that reads the servers' logs, because it also notices bugs before th
 **Histories use the order of events, not times (FL-501).** A client sends its next request at the very moment it gets an answer.
 By the clock those two overlap, and the judge would excuse some wrong answers.
 
+**Attacks are lists of steps (FL-502).** They used to be a loop that made random choices while it ran. A list can be run again with
+parts left out. The random choices are made in the same order as before, so every seed still gives the same run.
+
+**We leave out steps, but don't change them (FL-502).** Shorter waits or fewer servers could make failures simpler still. So far
+the results are small enough to read.
+
 ## Open
 
 None right now.

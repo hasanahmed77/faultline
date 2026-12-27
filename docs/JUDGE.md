@@ -51,6 +51,33 @@ three. A `get` without an answer told nobody anything, so it's ignored.
 It names the **first** answer that can't be explained. A history that is wrong stays wrong whatever happens later, so that
 answer can be found by halving.
 
+## Making a failure small
+
+A failing attack has about 200 steps: requests, waits, crashes, and links that are cut. Most have nothing to do with the bug.
+So before a failure is shown, `shrink` leaves out steps for as long as the rest still fails. It starts with half of them at
+a time and ends with single steps. The usual name for this is *delta debugging*.
+
+We planted a leader that says "saved" before the change is confirmed. One failure shrank to this:
+
+```text
+steps that are needed, with 3 servers, 2 clients and 67 for luck:
+   1. crash server 1 during its next event, after 0 actions
+   2. wait 1.325s
+   3. client 4 sets y to '33 by server 4'
+   4. cut off server 0
+   5. wait 1.413s
+```
+
+Server 1 is down and server 0 is cut off, so the leader, server 2, is alone. It says "saved" anyway. After the repair, server 0
+becomes leader without the change, and it's gone.
+
+**Is it the same bug?** A shorter run counts only if it fails in the same way, for example with a wrong answer to a client. Two
+different bugs can still fail in the same way, so this isn't certain.
+
+**Luck.** Leaving out a step changes every random delay after it. A failure can then disappear even though the step didn't
+matter. So each shorter run is tried with up to 40 seeds. For the bug above, over 16 failures, the longest result went from 53
+steps with one seed to 13 with 40.
+
 ## Who judges the judge?
 
 A judge that is too kind would hide bugs, and all tests would stay green. So it's compared with a check that follows the

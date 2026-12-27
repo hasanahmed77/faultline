@@ -442,3 +442,23 @@ places the search has been.
 
 **A test oracle** is whatever tells a test what the right answer is. Ours is a slow version that is too simple to be wrong. This
 is useful whenever fast code is hard to trust.
+
+## FL-502: shrinking a failure
+
+**Struct update:** `Self { steps, ..self.clone() }` copies everything except what you name, like `{ ...self, steps }` in JavaScript.
+
+**`Fn` and `FnMut`:** the type of a function argument says whether it may change what it captured. `shrink` takes a `Fn`, so the check
+it's given can't quietly remember things between calls.
+
+**`map_err`:** changes the error in a `Result` and leaves a success alone. `history.judge().map_err(Failure::WrongAnswer)?` means
+"if this fails, wrap the error and return it".
+
+**`discriminant`:** says which variant an enum value is, without looking at the data inside. We use it to ask "did it fail in the
+same way?".
+
+### The systems ideas
+
+**Actions as data:** an attack is a list of steps instead of code that does things. Then it can be stored, printed, run again and
+shortened. Actions in Redux are the same idea, and it's why Redux can replay what a user did.
+
+**Delta debugging:** find what causes a failure by leaving things out. `git bisect` does this with commits.
