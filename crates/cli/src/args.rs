@@ -7,10 +7,11 @@ The same options always give exactly the same run.
 Usage: faultline <command> [options]
 
 Commands:
+  database   Save a value, crash the server that saved it, and read the value back
   election   Watch servers elect a leader, lose it in a crash, and elect another
   run        Print every message between two servers that ping each other
 
-Options for election:
+Options for database and election:
   --seed <number>      Decides everything left to chance (default: 1)
   --loss <percent>     How many messages in 100 are lost, 0 to 100 (default: 5)
   --servers <number>   How many servers there are, 3 to 9 (default: 5)
@@ -27,7 +28,8 @@ Options for run:
 pub enum Command {
     Help,
     Run(RunOptions),
-    Election(ElectionOptions),
+    Database(ClusterOptions),
+    Election(ClusterOptions),
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -48,13 +50,13 @@ impl Default for RunOptions {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub struct ElectionOptions {
+pub struct ClusterOptions {
     pub seed: u64,
     pub loss_percent: u64,
     pub servers: u32,
 }
 
-impl Default for ElectionOptions {
+impl Default for ClusterOptions {
     fn default() -> Self {
         Self {
             seed: 1,
@@ -70,14 +72,18 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, String> 
     match args.next().as_deref() {
         None => Err("no command given".to_string()),
         Some("-h" | "--help") => Ok(Command::Help),
-        Some("election") => parse_election(args),
+        Some("database") => parse_cluster(args, Command::Database),
+        Some("election") => parse_cluster(args, Command::Election),
         Some("run") => parse_run(args),
         Some(other) => Err(format!("unknown command '{other}'")),
     }
 }
 
-fn parse_election(mut args: impl Iterator<Item = String>) -> Result<Command, String> {
-    let mut options = ElectionOptions::default();
+fn parse_cluster(
+    mut args: impl Iterator<Item = String>,
+    command: fn(ClusterOptions) -> Command,
+) -> Result<Command, String> {
+    let mut options = ClusterOptions::default();
     while let Some(name) = args.next() {
         match name.as_str() {
             "-h" | "--help" => return Ok(Command::Help),
@@ -87,7 +93,7 @@ fn parse_election(mut args: impl Iterator<Item = String>) -> Result<Command, Str
             _ => return Err(format!("unknown option '{name}'")),
         }
     }
-    Ok(Command::Election(options))
+    Ok(command(options))
 }
 
 fn parse_run(mut args: impl Iterator<Item = String>) -> Result<Command, String> {
@@ -149,7 +155,7 @@ mod tests {
     fn election_has_its_own_options() {
         assert_eq!(
             parse_words("election"),
-            Ok(Command::Election(ElectionOptions {
+            Ok(Command::Election(ClusterOptions {
                 seed: 1,
                 loss_percent: 5,
                 servers: 5,
@@ -157,10 +163,22 @@ mod tests {
         );
         assert_eq!(
             parse_words("election --servers 9 --seed 7 --loss 0"),
-            Ok(Command::Election(ElectionOptions {
+            Ok(Command::Election(ClusterOptions {
                 seed: 7,
                 loss_percent: 0,
                 servers: 9,
+            }))
+        );
+    }
+
+    #[test]
+    fn database_takes_the_same_options_as_election() {
+        assert_eq!(
+            parse_words("database --servers 3 --seed 9 --loss 40"),
+            Ok(Command::Database(ClusterOptions {
+                seed: 9,
+                loss_percent: 40,
+                servers: 3,
             }))
         );
     }

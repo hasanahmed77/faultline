@@ -6,6 +6,7 @@ version = 4
 name = "faultline-cli"
 version = "0.1.0"
 dependencies = [
+ "faultline-kv",
  "faultline-raft",
  "faultline-sim",
 ]

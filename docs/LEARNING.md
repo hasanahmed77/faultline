@@ -354,3 +354,9 @@ database replica or a cache can lag, so a user saves something, reloads, and see
 then harmless. This is what Stripe's `idempotencyKey` does.
 
 **Linearizable:** many servers that behave, from outside, like a single one that never fails.
+
+## FL-303: watching data survive
+
+**Functions as values:** `parse_cluster(args, Command::Database)` passes a function to another function, as in JavaScript.
+The type `fn(ClusterOptions) -> Command` says which functions fit. An enum variant that holds data counts as one too:
+give `Command::Database` some options, and it returns a `Command`.

@@ -159,3 +159,52 @@ fn an_election_says_so_when_no_leader_can_be_elected() {
     assert!(text(&output.stdout).contains("No leader was elected within 60 s."));
     assert!(!text(&output.stdout).contains("LEADER"));
 }
+
+#[test]
+fn a_saved_value_can_be_read_after_the_server_that_saved_it_crashes() {
+    for (seed, loss) in (0..60).map(|seed| (seed, [0, 0, 40][seed % 3])) {
+        let output = faultline(&format!("database --seed {seed} --loss {loss}"));
+        assert!(output.status.success(), "seed {seed}");
+        let story = text(&output.stdout);
+
+        let (before, after) = story.split_once("CRASHED").unwrap();
+        let (_, first) = before.split_once("client is told by ").unwrap();
+        let first = &first[.."server 0".len()];
+        assert!(before.contains(": saved"), "{story}");
+        assert_eq!(moment(story, "CRASHED").1, first, "{story}");
+        assert_eq!(moment(story, "restarted").1, first, "{story}");
+
+        // Saved means on 3 of 5, so at least 2 are left, and only one of those can take over.
+        let (_, survivors) = after.split_once("still on disk at: ").unwrap();
+        let survivors = survivors.lines().next().unwrap();
+        assert!(survivors.matches("server").count() >= 2, "{story}");
+        assert!(!survivors.contains(first), "{story}");
+        let (_, second) = after.split_once("client is told by ").unwrap();
+        assert!(second["server 0".len()..].starts_with(": balance is 100"));
+        assert!(survivors.contains(&second[.."server 0".len()]), "{story}");
+
+        if loss == 0 {
+            assert_eq!(story.matches(": balance = 100").count(), 5, "{story}");
+        }
+    }
+}
+
+#[test]
+fn the_database_story_can_be_replayed_with_the_command_it_prints() {
+    let first = faultline("database --seed 4 --loss 40 --servers 3");
+    let (story, command) = text(&first.stdout).split_once("again: faultline ").unwrap();
+
+    assert_eq!(story.matches(": balance = ").count(), 3);
+    assert_eq!(faultline(command), first);
+    let other = faultline("database --seed 5 --loss 40 --servers 3");
+    assert!(!text(&other.stdout).starts_with(story));
+}
+
+#[test]
+fn nothing_is_called_saved_when_no_message_arrives() {
+    let output = faultline("database --loss 100");
+
+    assert!(output.status.success());
+    assert!(text(&output.stdout).contains("The client had no answer within 60 s"));
+    assert!(!text(&output.stdout).contains(": saved"));
+}
