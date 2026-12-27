@@ -59,6 +59,36 @@ main {
   background: var(--stage);
   color: var(--on-stage);
 }
+.guide {
+  max-width: 620px;
+  margin: 0 auto 8px;
+  text-align: center;
+}
+.guide ol {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style-position: inside;
+}
+.guide li {
+  padding-top: 8px;
+  border-top: 4px solid rgb(255 255 255 / 0.3);
+}
+.guide li.done {
+  border-color: var(--leader);
+}
+.guide li.current {
+  border-color: var(--on-stage);
+  font-weight: 700;
+}
+.guide p {
+  /* Room for two lines, so that nothing below jumps. */
+  min-height: 3.1em;
+  margin: 12px auto 0;
+  font-size: 18px;
+}
 .ring {
   position: relative;
   width: min(100%, 520px);
@@ -212,6 +242,27 @@ main {
   background: transparent;
   color: inherit;
   font: inherit;
+  cursor: pointer;
+}
+.controls button.next {
+  border-color: var(--leader);
+  background: var(--leader);
+  color: #10211d;
+  font-weight: 700;
+}
+.server.next {
+  outline: 4px solid var(--on-stage);
+  outline-offset: 5px;
+}
+details {
+  max-width: 620px;
+  margin: 20px auto 0;
+  border-top: 1px solid rgb(255 255 255 / 0.3);
+}
+details > summary {
+  min-height: 44px;
+  padding-top: 10px;
+  text-align: center;
   cursor: pointer;
 }
 .controls button:hover {

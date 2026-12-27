@@ -6,7 +6,7 @@ const answer = (page: Page) => page.getByRole("status", { name: "Your answer" })
 
 /** Waits for a leader, and returns its number. */
 async function leader(page: Page): Promise<number> {
-  await expect(summary(page)).toHaveText(/^Server \d leads/, { timeout: 15_000 });
+  await expect(summary(page)).toHaveText(/^Server \d is the leader/, { timeout: 15_000 });
   return Number((await summary(page).textContent())?.match(/\d/)?.[0]);
 }
 
@@ -17,9 +17,37 @@ test.beforeEach(async ({ page }) => {
   page.on("pageerror", (error) => problems.push(String(error)));
   page.on("console", (message) => message.type() === "error" && problems.push(message.text()));
   await page.goto("/");
+  await page.getByText("More to try").click();
+  await expect(page.getByLabel("Slow when it matters")).toBeChecked();
+  // The test of the guide goes back to the speed that visitors start with.
+  await page.getByLabel("Normal").check();
 });
 
 test.afterEach(() => expect(problems).toEqual([]));
+
+test("following the guide shows that the money survives", async ({ page }) => {
+  const advice = page.getByRole("status", { name: "What to do" });
+  const next = page.locator(".next");
+  // The guide must be enough on its own: no settings, and only what it points at is clicked.
+  await page.getByLabel("Slow when it matters").check();
+  await page.getByText("More to try").click();
+  for (const step of ["Save some money", "Kill the leader", "Is it still there?"]) {
+    await expect(page.locator('[aria-current="step"]')).toHaveText(step, { timeout: 20_000 });
+    await expect(next).toHaveCount(1, { timeout: 20_000 });
+    await next.click();
+  }
+  await expect(advice).toHaveText(/^The leader died, and your money is still there/, { timeout: 20_000 });
+  await expect(answer(page)).toHaveText("You were told: the balance is 100.");
+  await expect(page.getByLabel("done")).toHaveCount(3);
+});
+
+test("going back in time takes the guide back too", async ({ page }) => {
+  await leader(page);
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByLabel("done")).toHaveCount(1, { timeout: 15_000 });
+  await drag(page.getByRole("slider", { name: "Time" }), 0.5);
+  await expect(page.getByLabel("done")).toHaveCount(0);
+});
 
 test("another server takes over from a crashed leader", async ({ page }) => {
   const first = await leader(page);
@@ -104,10 +132,12 @@ async function drag(slider: Locator, value: number) {
 
 test("going back in time brings back the crashed leader, and playing crashes it again", async ({ page }) => {
   const first = await leader(page);
+  // The clock shows tenths of a second, so without this it could name a moment just before the election.
+  await page.waitForTimeout(300);
   const before = Number((await page.getByTestId("clock").textContent())?.replace(" s", ""));
   await page.waitForTimeout(300);
   await server(page, first).click();
-  await expect(summary(page)).not.toContainText(`Server ${first} leads`);
+  await expect(summary(page)).not.toContainText(`Server ${first} is the leader`);
   const second = await leader(page);
 
   const time = page.getByRole("slider", { name: "Time" });
@@ -115,7 +145,7 @@ test("going back in time brings back the crashed leader, and playing crashes it 
   await expect(crashed).toBeVisible();
   const when = await crashed.textContent();
   await drag(time, before);
-  await expect(summary(page)).toHaveText(`Server ${first} leads, in term 1.`);
+  await expect(summary(page)).toHaveText(`Server ${first} is the leader.`);
   await expect(crashed).toBeHidden();
   await expect(page.getByText("You're in the past.")).toBeVisible();
 
@@ -123,7 +153,7 @@ test("going back in time brings back the crashed leader, and playing crashes it 
   await expect(crashed).toBeVisible();
   expect(await crashed.textContent()).toBe(when);
   expect(await leader(page)).toBe(second);
-  await expect(page.getByText("Drag to go back in time.")).toBeVisible();
+  await expect(page.getByText("Drag to go back in time, as in a video.")).toBeVisible();
 });
 
 test("doing something new in the past changes what follows", async ({ page }) => {
@@ -143,7 +173,7 @@ test("doing something new in the past changes what follows", async ({ page }) =>
 
 test("a leader that is cut off is replaced, and steps down when it's back", async ({ page }) => {
   const first = await leader(page);
-  await page.getByLabel("cut it off").check();
+  await page.getByLabel("cut its connection").check();
   await server(page, first).click();
   await expect(server(page, first)).toHaveAccessibleName(/cut off/);
   await expect(summary(page)).toHaveText(new RegExp(`^Server ${first} still believes`));

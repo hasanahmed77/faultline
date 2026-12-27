@@ -2,7 +2,7 @@
 
 use faultline_sim::rng::Rng;
 use faultline_sim::seeds::seeds;
-use faultline_web::{Cluster, Kind, State};
+use faultline_web::{Cluster, Kind, State, Topic};
 
 const SECOND: u32 = 1_000_000;
 const SERVERS: u32 = 5;
@@ -428,4 +428,23 @@ fn servers_that_are_cut_off_can_still_reach_each_other() {
             .take(3)
             .all(|server| cluster.is_cut_off(server))
     );
+}
+
+#[test]
+fn news_says_what_it_is_about() {
+    let mut cluster = Cluster::new(1, SERVERS, 5);
+    let first = wait_for_leader(&mut cluster);
+    cluster.crash((first + 1) % SERVERS);
+    cluster.save("100".to_string());
+    cluster.advance(1);
+    wait_for_answer(&mut cluster);
+    cluster.crash(first);
+    cluster.read();
+    cluster.advance(1);
+    wait_for_answer(&mut cluster);
+
+    let topics = cluster.take_news().into_iter().map(|news| news.topic);
+    let topics: Vec<_> = topics.filter(|topic| *topic != Topic::Other).collect();
+    // The first server to crash was only a follower.
+    assert_eq!(topics, [Topic::Saved, Topic::LeaderCrashed, Topic::Balance]);
 }
