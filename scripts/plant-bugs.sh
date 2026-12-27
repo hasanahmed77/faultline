@@ -6,6 +6,9 @@
 # Works in temporary copies, so the project itself is never changed. Set JOBS to change how many run at
 # the same time. Ends with 0 if every bug was caught, 1 if one got away, and 2 if the score means nothing.
 
+# The web crate is left out. It compares whole runs with a saved fingerprint, so it would fail for any change
+# at all, and "catch" every bug without showing that a test understands it.
+
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 jobs=${JOBS:-3}
@@ -32,7 +35,7 @@ run_tests() {
     if (!$pid) { setpgrp; exec @ARGV or die }
     $SIG{ALRM} = sub { kill "KILL", -$pid; waitpid $pid, 0; print "TOO SLOW\n"; exit 124 };
     alarm $limit; waitpid $pid, 0; exit($? ? 1 : 0);
-  ' "$limit" cargo test --workspace --locked --no-fail-fast
+  ' "$limit" cargo test --workspace --exclude faultline-web --locked --no-fail-fast
 }
 
 # Prints one line about one bug: a verdict, its name, what it does, and what caught it.
@@ -44,7 +47,7 @@ judge_bug() {
     echo "BROKEN|$name|the patch no longer fits the code|"
     return
   fi
-  if ! cargo test --workspace --locked --no-run >"$log" 2>&1; then
+  if ! cargo test --workspace --exclude faultline-web --locked --no-run >"$log" 2>&1; then
     echo "BROKEN|$name|the code doesn't compile with this bug|"
   elif run_tests >"$log" 2>&1; then
     echo "GOT AWAY|$name|$what|"

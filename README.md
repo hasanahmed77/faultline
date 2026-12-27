@@ -64,6 +64,12 @@ scripts/attack.sh 1000000 5        # attack the database with new seeds for 5 mi
 scripts/plant-bugs.sh              # break the code in 31 ways, and see whether the tests notice
 ```
 
+In a web page, where you click a server to crash it (needs Node 23.6 or newer; the first start takes a few minutes):
+
+```bash
+cd web && npm install && npm run dev
+```
+
 ## Find your way around
 
 | Path | What it is |
@@ -73,6 +79,7 @@ scripts/plant-bugs.sh              # break the code in 31 ways, and see whether 
 | [docs/KV.md](docs/KV.md) | How `set` and `get` stay correct when servers fail |
 | [docs/STORAGE.md](docs/STORAGE.md) | How a log on disk survives half-finished writes |
 | [docs/JUDGE.md](docs/JUDGE.md) | How to tell from the outside whether a database was right |
+| [docs/WEB.md](docs/WEB.md) | How the web page runs the Rust code |
 | [docs/WORKFLOW.md](docs/WORKFLOW.md) | How a story goes from idea to merged |
 | [docs/LEARNING.md](docs/LEARNING.md) | Each Rust and systems idea, explained where it was first used |
 | [docs/sprints/](docs/sprints/) | One page per sprint |
@@ -85,6 +92,8 @@ scripts/plant-bugs.sh              # break the code in 31 ways, and see whether 
 | [crates/kv](crates/kv) | The database, and its clients |
 | [crates/judge](crates/judge) | Decides whether a database behaved correctly |
 | [crates/cli](crates/cli) | The `faultline` command |
+| [crates/web](crates/web) | The Rust side of the web page |
+| [web](web) | The web page, in React |
 
 Every night, [a job](.github/workflows/nightly.yml) attacks the database with seeds that were never tried before.
 

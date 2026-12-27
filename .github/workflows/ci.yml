@@ -25,3 +25,24 @@ jobs:
       # Code that a planted bug changes may have moved on. The nightly job plants them for real.
       - name: Every planted bug still fits the code
         run: for bug in bugs/*.patch; do git apply --check "$bug" || exit 1; done
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: npm ci
+      # Also builds the wasm-bindgen tool, which is most of the time this job takes.
+      - run: npm run build
+      - run: npm test
+      # Uses the Chrome that GitHub's machines already have.
+      - run: npm run e2e

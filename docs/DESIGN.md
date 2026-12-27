@@ -176,6 +176,14 @@ the results are small enough to read.
 themselves. That finds more gaps, but each change needs a full test run, and many turn out to be harmless. Our bugs are
 real mistakes that people make in Raft, and the list runs in minutes.
 
+**The page is plain React with Vite, not Next.js (FL-601).** Everything runs in the visitor's browser, so a server would have nothing
+to do. The result is a folder of files that any host can serve.
+
+**`wasm-bindgen` is our first outside library (FL-601).** Without it, we'd write the code that passes text and objects between Rust
+and JavaScript ourselves, and that code can't be checked by the compiler. Only the web crate uses it.
+
+**The page is tested against the built files, in Chrome (FL-601).** That's what visitors get. Other browsers can come later.
+
 ## Open
 
 None right now.
