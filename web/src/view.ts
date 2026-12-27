@@ -25,6 +25,7 @@ export type Message = {
 };
 
 export type View = {
+  seed: number;
   seconds: number;
   /** The latest moment that this run ever got to. It's later than `seconds` after going back in time. */
   end: number;
@@ -50,6 +51,7 @@ export function look(cluster: Cluster, size: number, messages: Message[]): View 
     isCutOff: cluster.isCutOff(id),
   }));
   return {
+    seed: cluster.seed(),
     seconds: cluster.seconds(),
     end: cluster.end(),
     servers,

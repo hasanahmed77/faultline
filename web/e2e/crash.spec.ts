@@ -16,7 +16,7 @@ test.beforeEach(async ({ page }) => {
   problems = [];
   page.on("pageerror", (error) => problems.push(String(error)));
   page.on("console", (message) => message.type() === "error" && problems.push(message.text()));
-  await page.goto("/");
+  await page.goto("./");
   await page.getByText("More to try").click();
   await expect(page.getByLabel("Slow when it matters")).toBeChecked();
   // The test of the guide goes back to the speed that visitors start with.
@@ -205,4 +205,42 @@ test("nothing is wider than the screen", async ({ page }) => {
   await leader(page);
   const [content, screen] = await page.evaluate(() => [document.body.scrollWidth, window.innerWidth]);
   expect(content).toBeLessThanOrEqual(screen!);
+});
+
+test("a link shows someone else exactly the same run", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const first = await leader(page);
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(answer(page)).toHaveText("You were told: saved.", { timeout: 15_000 });
+  await server(page, first).click();
+  await expect(summary(page)).not.toContainText(`Server ${first} is the leader`);
+  await leader(page);
+  await page.getByRole("button", { name: "Pause" }).click();
+  const happened = await page.getByRole("region", { name: "What happened" }).getByRole("listitem").allTextContents();
+
+  await page.getByRole("button", { name: "Copy link" }).click();
+  await expect(page.getByText("Link copied.")).toBeVisible();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  expect(link).toBe(page.url());
+
+  const other = await context.newPage();
+  await other.goto(link);
+  await other.getByText("More to try").click();
+  await other.getByLabel("Normal").check();
+  await expect(other.getByText("You're watching something that already happened.")).toBeVisible();
+  const log = other.getByRole("region", { name: "What happened" }).getByRole("listitem");
+  await expect
+    .poll(async () => (await log.allTextContents()).slice(-happened.length), { timeout: 20_000 })
+    .toEqual(happened);
+  await expect(other.getByRole("alert")).toBeHidden();
+});
+
+test("a damaged link says so, and the page works", async ({ page }) => {
+  // Only the part behind the "#" changes, as when someone opens a link in the same tab.
+  await page.goto("./#run=48213.15");
+  await expect(page.getByRole("alert")).toContainText("That link is damaged");
+  await leader(page);
+  await page.getByRole("button", { name: "Start over" }).click();
+  await expect(page.getByRole("alert")).toBeHidden();
+  expect(new URL(page.url()).hash).toBe("");
 });

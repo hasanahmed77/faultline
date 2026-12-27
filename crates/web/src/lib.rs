@@ -3,6 +3,7 @@
 //! The page decides when time moves and which server to crash. Everything else is decided here, by the same
 //! code that the tests attack. `docs/WEB.md` explains how the two sides fit together.
 
+mod link;
 mod message;
 
 use std::time::Duration;
@@ -15,6 +16,8 @@ use faultline_sim::simulation::Simulation;
 use faultline_sim::trace::Record;
 use wasm_bindgen::prelude::wasm_bindgen;
 
+use link::{Action, Recipe};
+
 pub use message::{Kind, Message};
 
 /// The only key that a visitor can change.
@@ -22,17 +25,6 @@ const KEY: &str = "balance";
 
 /// The longest time a message can take.
 const MAX_DELAY: Duration = Duration::from_millis(50);
-
-/// Something that the visitor did.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Action {
-    Save(String),
-    Read,
-    Crash(u32),
-    Restart(u32),
-    CutOff(u32),
-    Reconnect(u32),
-}
 
 /// What a server is doing.
 #[wasm_bindgen]
@@ -83,6 +75,7 @@ pub struct Cluster {
     done: usize,
     /// The latest moment that the run ever got to.
     end: Duration,
+    is_exact: bool,
     simulation: Simulation<Member>,
     /// Which servers are cut off from the others. They can still reach each other, and the visitor.
     cut_off: Vec<bool>,
@@ -118,6 +111,7 @@ impl Cluster {
             actions: Vec::new(),
             done: 0,
             end: Duration::ZERO,
+            is_exact: true,
             cut_off: vec![false; servers as usize],
             simulation: Simulation::new(seed.into(), config, members),
             seen: vec![(State::Follower, 0); servers as usize],
@@ -126,6 +120,47 @@ impl Cluster {
             trace_read: 0,
             answered: 0,
         }
+    }
+
+    /// Opens a link that [`Cluster::link`] made, at the start of its run. Playing it repeats the whole run.
+    ///
+    /// Returns nothing if the link is damaged.
+    pub fn open(link: &str, servers: u32, loss_percent: u32) -> Option<Self> {
+        let recipe = link::read(link, servers)?;
+        let mut cluster = Self {
+            actions: recipe.actions,
+            end: recipe.end,
+            ..Self::new(recipe.seed, servers, loss_percent)
+        };
+        cluster.seek(cluster.end());
+        let is_exact = cluster.fingerprint() == recipe.fingerprint;
+        cluster.seek(0.0);
+        cluster.is_exact = is_exact;
+        Some(cluster)
+    }
+
+    /// Whether a link that was opened goes the same way as when it was made. It doesn't if the database, or
+    /// anything else that a run depends on, was changed since.
+    #[wasm_bindgen(js_name = isExact)]
+    pub fn is_exact(&self) -> bool {
+        self.is_exact
+    }
+
+    /// Writes down the whole run, also what comes later if the visitor went back in time, so that it fits in a
+    /// web address. Returns nothing if the run is too long for that, or if something else than a number was saved.
+    pub fn link(&self) -> Option<String> {
+        let mut whole = self.replay();
+        whole.run_to(self.end);
+        link::write(&Recipe {
+            seed: self.seed,
+            fingerprint: whole.fingerprint(),
+            actions: whole.actions,
+            end: self.end,
+        })
+    }
+
+    pub fn seed(&self) -> u32 {
+        self.seed
     }
 
     /// Lets this much simulated time pass. After going back in time, this also repeats what the visitor did.
@@ -144,12 +179,7 @@ impl Cluster {
     pub fn seek(&mut self, seconds: f64) {
         // Whole microseconds, like every step forward. Nonsense such as a negative time becomes 0.
         let target = Duration::from_micros((seconds * 1e6).round() as u64).min(self.end);
-        let servers = self.seen.len() as u32;
-        *self = Self {
-            actions: std::mem::take(&mut self.actions),
-            end: self.end,
-            ..Self::new(self.seed, servers, self.loss_percent)
-        };
+        *self = self.replay();
         self.run_to(target);
         let now = self.simulation.now().as_secs_f64();
         self.messages
@@ -279,6 +309,16 @@ impl Cluster {
             }
         }
         format!("{hash:016x}")
+    }
+
+    /// Returns this run from the start, with everything that the visitor did still to come.
+    fn replay(&self) -> Self {
+        Self {
+            actions: self.actions.clone(),
+            end: self.end,
+            is_exact: self.is_exact,
+            ..Self::new(self.seed, self.seen.len() as u32, self.loss_percent)
+        }
     }
 
     /// Does something new. If the visitor went back in time, everything they did after this moment is dropped.

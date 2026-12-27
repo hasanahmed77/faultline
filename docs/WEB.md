@@ -55,6 +55,25 @@ Three steps lead a visitor to the point: save some money, kill the leader, see t
 
 Everything that the three steps don't need is under "More to try".
 
+## A run as a link
+
+```text
+…/faultline/#run=48213.1534000s100.2088000c3.3326000r.3940000.9e601cc1ccf76cea
+                 seed  save 100    crash 3   read     the end fingerprint
+```
+
+Times are in microseconds. That's all, because everything else follows from the seed.
+
+- **It stays on the visitor's side.** Browsers don't send what's behind the `#` to the server.
+- **Anyone can write a link,** so `crates/web/src/link.rs` checks every part, and allows 300 actions and one hour at most. A damaged link gives
+  a new run and says why.
+- **Code changes.** After a change to the database, an old link may go differently. The fingerprint shows that, and the page says so.
+
+## Publishing
+
+Every push to `main` publishes the page on GitHub Pages, but only after all checks passed, and with exactly the files that the browser tests used
+(`publish` in `.github/workflows/ci.yml`).
+
 ## Going back in time
 
 No past state is stored. The run is kept as its **seed** and a **list of what the visitor did, and when**. To go back, we start again

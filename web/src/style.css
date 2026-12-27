@@ -303,6 +303,19 @@ form.controls input {
   color: inherit;
   font: inherit;
 }
+.shared {
+  min-height: 1.6em;
+  margin: 0 auto;
+  text-align: center;
+}
+.problem {
+  max-width: 620px;
+  margin: 0 auto 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--trouble);
+  border-radius: 6px;
+  text-align: center;
+}
 .timeline {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) 4.5em;

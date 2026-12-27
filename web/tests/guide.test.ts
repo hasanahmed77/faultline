@@ -20,13 +20,21 @@ test("a step counts only once the ones before it are done", () => {
 });
 
 test("it points at what to click, but only when that would work", () => {
-  const ready = { hasLeader: true, isWaiting: false };
+  const ready = { hasLeader: true, isWaiting: false, isReplay: false };
   const next = ([0, 1, 2, 3] as Progress[]).map((progress) => advise(progress, ready).next);
   assert.deepEqual(next, ["save", "leader", "read", undefined]);
   for (const progress of [0, 1, 2] as Progress[]) {
-    assert.equal(advise(progress, { hasLeader: false, isWaiting: false }).next, undefined);
+    assert.equal(advise(progress, { hasLeader: false, isWaiting: false, isReplay: false }).next, undefined);
   }
   for (const progress of [0, 2] as Progress[]) {
-    assert.equal(advise(progress, { hasLeader: true, isWaiting: true }).next, undefined);
+    assert.equal(advise(progress, { hasLeader: true, isWaiting: true, isReplay: false }).next, undefined);
+  }
+});
+
+test("it points at nothing while a run is repeated", () => {
+  for (const progress of [0, 1, 2, 3] as Progress[]) {
+    const { text, next } = advise(progress, { hasLeader: true, isWaiting: false, isReplay: true });
+    assert.equal(next, undefined);
+    assert.match(text, /already happened/);
   }
 });

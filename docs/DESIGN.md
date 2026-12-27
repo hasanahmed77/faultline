@@ -190,6 +190,12 @@ copies if runs ever get long enough to need them.
 
 **A new action in the past drops the old future (FL-603).** Keeping both, as branches, would be more powerful and much harder to show.
 
+**A link holds the run itself, not a number that stands for it (FL-604).** Short links would need a server and a database to look them up, and
+they'd stop working when those do. Links like ours work for as long as the page exists.
+
+**Links have no version number (FL-604).** Someone would have to remember to raise it. The fingerprint notices every change that
+matters to that run, and none that doesn't.
+
 ## Open
 
 None right now.

@@ -20,7 +20,11 @@ export function follow(progress: Progress, topic: Topic): Progress {
 export type Next = "save" | "leader" | "read" | undefined;
 
 /** Says what to do now, or what to wait for. */
-export function advise(progress: Progress, now: { hasLeader: boolean; isWaiting: boolean }): { text: string; next: Next } {
+export function advise(progress: Progress, now: { hasLeader: boolean; isWaiting: boolean; isReplay: boolean }): { text: string; next: Next } {
+  if (now.isReplay) {
+    // Everything that was clicked is about to happen by itself.
+    return { text: "You're watching something that already happened. Click anything to change what follows.", next: undefined };
+  }
   if (progress === 3) {
     return { text: "The leader died, and your money is still there, because the others had a copy.", next: undefined };
   }
