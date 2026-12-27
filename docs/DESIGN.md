@@ -129,6 +129,19 @@ where repeats come from.
 
 **Tests are compiled with light optimisation (FL-302).** The attack on the database took 22 s without it.
 
+**The storage crate only turns records into bytes and back (FL-401).** It never touches a file. As with nodes, the caller
+does the writing and syncing, so the simulator can stop it at any point.
+
+**One sync per record (FL-401).** Syncing several records at once is faster, but then a crash can keep a later record and lose
+an earlier one, and that would look like a damaged disk. A caller that wants to save several things at once can put
+them in one record.
+
+**Damage in the middle of a log is an error (FL-401).** Many programs drop everything after the first bad record. That is
+right after a crash, but after disk damage it throws away data that was confirmed.
+
+**We write our own CRC-32 (FL-401).** It's about ten lines, matches the usual test values, and is worth understanding. If
+checksums ever show up in a profile, the `crc32fast` crate is much faster.
+
 ## Open
 
 None right now.

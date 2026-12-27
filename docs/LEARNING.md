@@ -360,3 +360,27 @@ then harmless. This is what Stripe's `idempotencyKey` does.
 **Functions as values:** `parse_cluster(args, Command::Database)` passes a function to another function, as in JavaScript.
 The type `fn(ClusterOptions) -> Command` says which functions fit. An enum variant that holds data counts as one too:
 give `Command::Database` some options, and it returns a `Command`.
+
+## FL-401: a write-ahead log
+
+**Bytes:** `u8` is one byte, `Vec<u8>` is a list of bytes you own, and `&[u8]` is a view of some. The last two are like `Buffer`
+in Node. `b"text"` writes text as bytes. `to_le_bytes` turns a number into bytes, and `from_le_bytes` turns it back.
+
+**Your own error type:** `Corrupt` is a struct that says where the damage is. Implementing the `Error` trait makes it fit
+wherever Rust code expects an error. It's `class Corrupt extends Error`, except that the caller sees it in the return
+type: `Result<Opened, Corrupt>`.
+
+**`const`** values are worked out by the compiler. The checksum's table of 256 numbers is calculated by ordinary Rust code
+during the build, and the finished program just contains the result.
+
+### The systems ideas
+
+**A write isn't safe when it returns.** The bytes are often still in memory. A **sync** waits for the disk. This is the main
+reason why saving to a database is slower than changing a variable.
+
+**A torn write** is one that a crash stopped partway.
+
+**A checksum** is a small number calculated from data, to notice later if the data has changed. Downloads, zip files and
+network packets all use them.
+
+**Append-only:** adding to the end never touches what was there before, so a crash can only harm the newest part.
