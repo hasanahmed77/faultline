@@ -22,6 +22,8 @@ export type LogLine = { key: number; seconds: number; server: number | undefined
 export function useCluster(seed: number, speed: number) {
   const cluster = useRef<Cluster>(null);
   const currentSpeed = useRef(speed);
+  /** Where the visitor wants to go in time, until the next frame takes them there. */
+  const target = useRef<number>(null);
   const [run, setRun] = useState(0);
   const [view, setView] = useState<View>();
   const [log, setLog] = useState<LogLine[]>([]);
@@ -33,6 +35,7 @@ export function useCluster(seed: number, speed: number) {
   useEffect(() => {
     const mine = new Cluster(seed, SERVERS, LOSS_PERCENT);
     cluster.current = mine;
+    target.current = null;
     setView(look(mine, SERVERS, []));
     setLog([]);
 
@@ -42,22 +45,30 @@ export function useCluster(seed: number, speed: number) {
     let frame = requestAnimationFrame(function draw(now) {
       const passed = Math.min(Math.max(now - last, 0), LONGEST_FRAME);
       last = now;
-      mine.advance(Math.round(passed * 1000 * currentSpeed.current));
+      const hasJumped = target.current !== null;
+      if (target.current === null) {
+        mine.advance(Math.round(passed * 1000 * currentSpeed.current));
+      } else {
+        // Now the cluster tells everything again, from the start of the run.
+        mine.seek(target.current);
+        target.current = null;
+        messages = [];
+      }
 
       const lines = mine.takeNews().map((news) => {
         const { seconds, server, text } = news;
         news.free();
         return { key: key++, seconds, server, text };
       });
-      if (lines.length > 0) {
-        setLog((log) => [...lines.reverse(), ...log].slice(0, LOG_LENGTH));
+      if (lines.length > 0 || hasJumped) {
+        setLog((log) => [...lines.reverse(), ...(hasJumped ? [] : log)].slice(0, LOG_LENGTH));
       }
       const sent = mine.takeMessages().map((message) => {
         const { from, to, kind, sent, arrives } = message;
         message.free();
         return { key: key++, from, to, kind, sent, arrives };
       });
-      if (lines.length > 0 || currentSpeed.current > 0) {
+      if (lines.length > 0 || hasJumped || currentSpeed.current > 0) {
         const seconds = mine.seconds();
         messages = [...messages, ...sent].filter((message) => isOnItsWay(message, seconds));
         setView(look(mine, SERVERS, messages));
@@ -78,6 +89,14 @@ export function useCluster(seed: number, speed: number) {
     log,
     crash: (server: number) => cluster.current?.crash(server),
     restart: (server: number) => cluster.current?.restart(server),
+    cutOff: (server: number) => cluster.current?.cutOff(server),
+    reconnect: (server: number) => cluster.current?.reconnect(server),
+    seek: (seconds: number) => {
+      target.current = seconds;
+      // Show it right away. Otherwise React puts the slider back to the old time until the next frame, and the
+      // browser's last event of a drag would report that as the visitor's choice.
+      setView((view) => view && { ...view, seconds });
+    },
     save: (balance: string) => cluster.current?.save(balance),
     read: () => cluster.current?.read(),
     startAgain: () => setRun((run) => run + 1),

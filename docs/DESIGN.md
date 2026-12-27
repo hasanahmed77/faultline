@@ -184,6 +184,12 @@ and JavaScript ourselves, and that code can't be checked by the compiler. Only t
 
 **The page is tested against the built files, in Chrome (FL-601).** That's what visitors get. Other browsers can come later.
 
+**Going back in time replays the run (FL-603).** Saving a copy of everything now and then would make long runs faster to go through, but
+every part of the simulation would have to be copyable, and a mistake there would show a past that never happened. We can add
+copies if runs ever get long enough to need them.
+
+**A new action in the past drops the old future (FL-603).** Keeping both, as branches, would be more powerful and much harder to show.
+
 ## Open
 
 None right now.

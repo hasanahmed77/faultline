@@ -43,6 +43,29 @@ gone from the start.
 
 The blue number under a server is what its **disk** holds, confirmed or not. That's why a crashed server still shows it.
 
+## Going back in time
+
+No past state is stored. The run is kept as its **seed** and a **list of what the visitor did, and when**. To go back, we start again
+from the seed and repeat everything up to the chosen moment. Ten minutes of simulated time take about 10 ms on a laptop, so
+this is quick enough to do while the slider is being dragged.
+
+- **Playing on from there** repeats what the visitor did next, at the same moments.
+- **Doing something new** drops whatever came after, like typing after an undo.
+
+A replay is right only if it goes exactly the same way. Two things could break that:
+
+| Danger | What we do |
+|---|---|
+| Frames fall at other moments than the first time | Nothing in a run depends on them |
+| The visitor does two things while the page is paused. If an event that is due right then runs in between on one occasion and not on the other, the runs differ | While time stands still, no event runs |
+
+A test does random things in hundreds of runs, jumps back and forth, and compares everything the page can see.
+
+## Cutting servers off
+
+Servers that are cut off can reach each other, but not the rest. So any split into two groups is possible. The visitor can reach
+everyone, which shows that a leader without a majority can't save anything, even if someone asks it to.
+
 ## Every frame
 
 1. The browser calls us about 60 times a second. We work out how much time has passed, and let the simulation catch up.
@@ -51,5 +74,6 @@ The blue number under a server is what its **disk** holds, confirmed or not. Tha
 
 ## Limits
 
-- The simulator records everything that happens, so memory grows for as long as the page is open.
+- The simulator records everything that happens, so memory grows for as long as the page is open. Going back also
+  takes longer in a longer run.
 - If the Rust code panics, the browser only says `unreachable`. Run the same steps in a Rust test to see why.

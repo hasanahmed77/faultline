@@ -74,6 +74,11 @@ main {
   stroke-width: 0.4;
   opacity: 0.35;
 }
+.ring line.cut {
+  stroke: var(--trouble);
+  stroke-dasharray: 1.5 1.5;
+  opacity: 0.8;
+}
 .stage svg .vote {
   fill: var(--stage);
   stroke: var(--leader);
@@ -169,6 +174,9 @@ main {
   border-color: var(--trouble);
   color: var(--trouble);
 }
+.server.cut-off {
+  box-shadow: 0 0 0 5px var(--stage), 0 0 0 7px var(--trouble);
+}
 .server:hover {
   outline: 3px solid var(--trouble);
   outline-offset: 3px;
@@ -210,7 +218,7 @@ main {
   background: var(--on-stage);
   color: var(--stage);
 }
-.controls fieldset {
+.choice {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -221,10 +229,11 @@ main {
   padding: 0 6px;
   border: 0;
 }
-.controls legend {
+.choice legend {
   float: left;
   padding: 0;
 }
+.choice label,
 .controls label {
   display: flex;
   align-items: center;
@@ -243,11 +252,36 @@ form.controls input {
   color: inherit;
   font: inherit;
 }
+.timeline {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 4.5em;
+  align-items: center;
+  gap: 12px;
+  max-width: 520px;
+  margin: 0 auto;
+}
+.timeline input {
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  accent-color: var(--leader);
+  cursor: pointer;
+}
+.timeline output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.past {
+  /* Room for two lines, as above. */
+  min-height: 3.1em;
+  margin: 0 auto 8px;
+  text-align: center;
+}
 .answer {
   margin: 8px auto 20px;
   text-align: center;
 }
-.controls input[type="radio"] {
+.choice input[type="radio"] {
   flex: none;
   margin: 0;
   width: 18px;

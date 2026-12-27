@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 const server = (page: Page, id: number) => page.getByRole("button", { name: `Server ${id}:` });
 const summary = (page: Page) => page.getByRole("status", { name: "The cluster" });
@@ -44,12 +44,12 @@ test("with three of five servers down, nobody can lead", async ({ page }) => {
   await leader(page);
 });
 
-test("the same run again goes the same way", async ({ page }) => {
+test("starting over goes the same way", async ({ page }) => {
   await leader(page);
   const elected = page.getByRole("listitem").filter({ hasText: "is the leader" });
   const before = await elected.last().textContent();
 
-  await page.getByRole("button", { name: "Same run again" }).click();
+  await page.getByRole("button", { name: "Start over" }).click();
   await expect(summary(page)).toHaveText(/^No leader/);
   await leader(page);
   expect(await elected.last().textContent()).toBe(before);
@@ -95,6 +95,64 @@ test("only whole numbers can be saved", async ({ page }) => {
   await page.getByRole("textbox", { name: "Balance" }).fill("lots");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(answer(page)).toHaveText("Nothing saved yet.");
+});
+
+/** Moves a slider, as dragging it does. */
+async function drag(slider: Locator, value: number) {
+  await slider.fill(String(value));
+}
+
+test("going back in time brings back the crashed leader, and playing crashes it again", async ({ page }) => {
+  const first = await leader(page);
+  const before = Number((await page.getByTestId("clock").textContent())?.replace(" s", ""));
+  await page.waitForTimeout(300);
+  await server(page, first).click();
+  await expect(summary(page)).not.toContainText(`Server ${first} leads`);
+  const second = await leader(page);
+
+  const time = page.getByRole("slider", { name: "Time" });
+  const crashed = page.getByRole("listitem").filter({ hasText: `Server ${first} crashed` });
+  await expect(crashed).toBeVisible();
+  const when = await crashed.textContent();
+  await drag(time, before);
+  await expect(summary(page)).toHaveText(`Server ${first} leads, in term 1.`);
+  await expect(crashed).toBeHidden();
+  await expect(page.getByText("You're in the past.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Play" }).click();
+  await expect(crashed).toBeVisible();
+  expect(await crashed.textContent()).toBe(when);
+  expect(await leader(page)).toBe(second);
+  await expect(page.getByText("Drag to go back in time.")).toBeVisible();
+});
+
+test("doing something new in the past changes what follows", async ({ page }) => {
+  const first = await leader(page);
+  await server(page, first).click();
+  await expect(server(page, first)).toContainText("Crashed");
+  const time = page.getByRole("slider", { name: "Time" });
+  await drag(time, 1);
+  await expect(summary(page)).toHaveText(/^No leader/);
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("You're in the past.")).toBeHidden();
+
+  await page.getByRole("button", { name: "Play" }).click();
+  await expect(answer(page)).toHaveText("You were told: saved.", { timeout: 15_000 });
+  await expect(server(page, first)).not.toContainText("Crashed");
+});
+
+test("a leader that is cut off is replaced, and steps down when it's back", async ({ page }) => {
+  const first = await leader(page);
+  await page.getByLabel("cut it off").check();
+  await server(page, first).click();
+  await expect(server(page, first)).toHaveAccessibleName(/cut off/);
+  await expect(summary(page)).toHaveText(new RegExp(`^Server ${first} still believes`));
+
+  const second = await leader(page);
+  expect(second).not.toBe(first);
+  await expect(server(page, first)).toContainText("Leader");
+  await server(page, first).click();
+  await expect(server(page, first)).toContainText("Follower");
 });
 
 test("messages can be followed in slow motion", async ({ page }) => {

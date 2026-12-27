@@ -20,6 +20,20 @@ pub use message::{Kind, Message};
 /// The only key that a visitor can change.
 const KEY: &str = "balance";
 
+/// The longest time a message can take.
+const MAX_DELAY: Duration = Duration::from_millis(50);
+
+/// Something that the visitor did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Action {
+    Save(String),
+    Read,
+    Crash(u32),
+    Restart(u32),
+    CutOff(u32),
+    Reconnect(u32),
+}
+
 /// What a server is doing.
 #[wasm_bindgen]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,7 +62,17 @@ pub struct News {
 /// Every method that takes a server panics if there is no server with that number.
 #[wasm_bindgen]
 pub struct Cluster {
+    seed: u32,
+    loss_percent: u32,
+    /// What the visitor did, and when. With the seed, this is all it takes to repeat the run.
+    actions: Vec<(Duration, Action)>,
+    /// How many of the actions were carried out so far. The rest come later, after going back in time.
+    done: usize,
+    /// The latest moment that the run ever got to.
+    end: Duration,
     simulation: Simulation<Member>,
+    /// Which servers are cut off from the others. They can still reach each other, and the visitor.
+    cut_off: Vec<bool>,
     /// The state and term of each server after the last event.
     seen: Vec<(State, u64)>,
     news: Vec<News>,
@@ -70,12 +94,18 @@ impl Cluster {
     pub fn new(seed: u32, servers: u32, loss_percent: u32) -> Self {
         let config = NetworkConfig {
             min_delay: Duration::from_millis(10),
-            max_delay: Duration::from_millis(50),
+            max_delay: MAX_DELAY,
             loss_percent: loss_percent.into(),
         };
         // One client, as in `faultline database`. Its number comes right after the servers'.
         let members = cluster(servers, 1);
         Self {
+            seed,
+            loss_percent,
+            actions: Vec::new(),
+            done: 0,
+            end: Duration::ZERO,
+            cut_off: vec![false; servers as usize],
             simulation: Simulation::new(seed.into(), config, members),
             seen: vec![(State::Follower, 0); servers as usize],
             news: Vec::new(),
@@ -85,43 +115,80 @@ impl Cluster {
         }
     }
 
-    /// Lets this much simulated time pass.
+    /// Lets this much simulated time pass. After going back in time, this also repeats what the visitor did.
     pub fn advance(&mut self, microseconds: u32) {
-        let end = self.simulation.now() + Duration::from_micros(microseconds.into());
-        while self.simulation.step_until(end) {
-            self.look_for_news();
+        // While time stands still, nothing may happen. Otherwise a pause would change the order of things
+        // that are due at this very moment, and a replay would go another way.
+        if microseconds > 0 {
+            self.run_to(self.simulation.now() + Duration::from_micros(microseconds.into()));
         }
     }
 
+    /// Goes to any moment between the start of the run and the latest one it ever got to.
+    ///
+    /// There is nothing stored to go back to. This starts again from the seed and repeats everything. The
+    /// next [`Cluster::take_news`] tells all of it, from the start.
+    pub fn seek(&mut self, seconds: f64) {
+        // Whole microseconds, like every step forward. Nonsense such as a negative time becomes 0.
+        let target = Duration::from_micros((seconds * 1e6).round() as u64).min(self.end);
+        let servers = self.seen.len() as u32;
+        *self = Self {
+            actions: std::mem::take(&mut self.actions),
+            end: self.end,
+            ..Self::new(self.seed, servers, self.loss_percent)
+        };
+        self.run_to(target);
+        let now = self.simulation.now().as_secs_f64();
+        self.messages
+            .retain(|message| message.sent + MAX_DELAY.as_secs_f64() > now);
+    }
+
+    /// Returns the latest moment that the run ever got to, in seconds.
+    pub fn end(&self) -> f64 {
+        self.end.as_secs_f64()
+    }
+
     /// Lets the visitor save a balance. Their requests are carried out one after another.
+    ///
+    /// Like everything a visitor does, this replaces whatever they did later, if they went back in time.
     pub fn save(&mut self, balance: String) {
-        self.add_news(None, format!("ask to save {balance}"));
-        let key = KEY.to_string();
-        self.ask(Operation::Set {
-            key,
-            value: balance,
-        });
+        self.act(Action::Save(balance));
     }
 
     /// Lets the visitor read the balance.
     pub fn read(&mut self) {
-        self.add_news(None, "ask for the balance".to_string());
-        let key = KEY.to_string();
-        self.ask(Operation::Get { key });
+        self.act(Action::Read);
     }
 
     /// Crashes a server. It loses everything that isn't on its disk.
     pub fn crash(&mut self, server: u32) {
         self.raft(server);
-        self.simulation.crash(NodeId(server));
-        self.look_for_news();
+        self.act(Action::Crash(server));
     }
 
     /// Starts a crashed server again.
     pub fn restart(&mut self, server: u32) {
         self.raft(server);
-        self.simulation.restart(NodeId(server));
-        self.look_for_news();
+        self.act(Action::Restart(server));
+    }
+
+    /// Cuts a server off from the others. Servers that are cut off can still reach each other, and the visitor
+    /// can still reach everyone.
+    #[wasm_bindgen(js_name = cutOff)]
+    pub fn cut_off(&mut self, server: u32) {
+        self.raft(server);
+        self.act(Action::CutOff(server));
+    }
+
+    /// Lets a server that was cut off reach the others again.
+    pub fn reconnect(&mut self, server: u32) {
+        self.raft(server);
+        self.act(Action::Reconnect(server));
+    }
+
+    #[wasm_bindgen(js_name = isCutOff)]
+    pub fn is_cut_off(&self, server: u32) -> bool {
+        self.cut_off[server as usize]
     }
 
     /// Returns the simulated time since the start of the run.
@@ -199,6 +266,81 @@ impl Cluster {
             }
         }
         format!("{hash:016x}")
+    }
+
+    /// Does something new. If the visitor went back in time, everything they did after this moment is dropped.
+    fn act(&mut self, action: Action) {
+        let now = self.simulation.now();
+        self.actions.truncate(self.done);
+        self.end = now;
+        self.actions.push((now, action));
+        self.carry_out_next();
+    }
+
+    /// Runs up to and including `target`, and does what the visitor did at the same moments as they did.
+    fn run_to(&mut self, target: Duration) {
+        while let Some((time, _)) = self.actions.get(self.done)
+            && *time <= target
+        {
+            self.step_to(*time);
+            self.carry_out_next();
+        }
+        self.step_to(target);
+        self.end = self.end.max(target);
+    }
+
+    fn step_to(&mut self, target: Duration) {
+        // See `advance`: several actions at the same moment must stay together.
+        if target > self.simulation.now() {
+            while self.simulation.step_until(target) {
+                self.look_for_news();
+            }
+        }
+    }
+
+    fn carry_out_next(&mut self) {
+        let (_, action) = self.actions[self.done].clone();
+        self.done += 1;
+        match action {
+            Action::Save(value) => {
+                self.add_news(None, format!("ask to save {value}"));
+                let key = KEY.to_string();
+                self.ask(Operation::Set { key, value });
+            }
+            Action::Read => {
+                self.add_news(None, "ask for the balance".to_string());
+                let key = KEY.to_string();
+                self.ask(Operation::Get { key });
+            }
+            Action::Crash(server) => self.simulation.crash(NodeId(server)),
+            Action::Restart(server) => self.simulation.restart(NodeId(server)),
+            Action::CutOff(server) => self.set_cut_off(server, true),
+            Action::Reconnect(server) => self.set_cut_off(server, false),
+        }
+        self.look_for_news();
+    }
+
+    fn set_cut_off(&mut self, server: u32, cut_off: bool) {
+        if std::mem::replace(&mut self.cut_off[server as usize], cut_off) == cut_off {
+            return;
+        }
+        for (other, other_is_cut_off) in (0..).zip(&self.cut_off) {
+            let (a, b) = (NodeId(server), NodeId(other));
+            if a == b {
+                continue;
+            }
+            if *other_is_cut_off == cut_off {
+                self.simulation.restore_link(a, b);
+            } else {
+                self.simulation.cut_link(a, b);
+            }
+        }
+        let text = if cut_off {
+            "is cut off from the others"
+        } else {
+            "can reach the others again"
+        };
+        self.add_news(Some(server), text.to_string());
     }
 
     fn raft(&self, server: u32) -> &Raft<Command> {
