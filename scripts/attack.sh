@@ -32,6 +32,8 @@ while ((SECONDS < minutes * 60)); do
       echo
       echo '```text'
       grep -E 'seed [0-9]+|only [0-9]+' "$log" || tail -n 20 "$log"
+      # If the failure was made small, also the steps that cause it.
+      sed -n '/^steps that are needed/,/^$/p' "$log"
       echo '```'
       echo
       echo "To see it again, on the same version of the code:"

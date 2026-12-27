@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use faultline_judge::{Answer, Call, History};
+use faultline_judge::{Answer, Call, History, shrink};
 use faultline_sim::network::NetworkConfig;
 use faultline_sim::node::{Action, Event, Node, NodeId};
 use faultline_sim::rng::Rng;
@@ -75,8 +75,28 @@ impl Node for Member {
     }
 }
 
-fn history(seed: u64, reads_from: NodeId) -> History {
+/// One request, and how long to wait before the next one.
+#[derive(Debug, Clone)]
+struct Step {
+    client: NodeId,
+    call: Call,
+    pause: Duration,
+}
+
+fn random_steps(seed: u64) -> Vec<Step> {
     let mut choices = Rng::new(seed);
+    let step = |number: u32| Step {
+        call: match choices.chance(50) {
+            true => Call::Set(number.to_string()),
+            false => Call::Get,
+        },
+        client: CLIENTS[choices.below(3) as usize],
+        pause: Duration::from_millis(choices.below(100)),
+    };
+    (0..40).map(step).collect()
+}
+
+fn run(seed: u64, reads_from: NodeId, steps: &[Step]) -> History {
     let config = NetworkConfig {
         min_delay: Duration::from_millis(1),
         max_delay: Duration::from_millis(100),
@@ -87,14 +107,9 @@ fn history(seed: u64, reads_from: NodeId) -> History {
         reads_from,
     });
     let mut simulation = Simulation::new(seed, config, everyone.collect());
-    for number in 0..40 {
-        let call = match choices.chance(50) {
-            true => Call::Set(number.to_string()),
-            false => Call::Get,
-        };
-        simulation.request(CLIENTS[choices.below(3) as usize], (number, call));
-        let pause = Duration::from_millis(choices.below(100));
-        simulation.run_until(simulation.now() + pause);
+    for (number, step) in steps.iter().enumerate() {
+        simulation.request(step.client, (number, step.call.clone()));
+        simulation.run_until(simulation.now() + step.pause);
     }
     simulation.run_until(simulation.now() + Duration::from_secs(1));
 
@@ -128,10 +143,29 @@ fn history(seed: u64, reads_from: NodeId) -> History {
 fn reading_from_the_main_server_is_fine_and_from_the_copy_is_not() {
     let mut caught = 0;
     for seed in seeds(0..200) {
-        let verdict = history(seed, MAIN).judge();
+        let steps = random_steps(seed);
+        let verdict = run(seed, MAIN, &steps).judge();
         assert!(verdict.is_ok(), "seed {seed}: {}", verdict.unwrap_err());
-        caught += usize::from(history(seed, COPY).judge().is_err());
+        caught += usize::from(run(seed, COPY, &steps).judge().is_err());
     }
     // The copy is behind for a moment only, so in about half the runs nobody notices.
     assert!(caught > 60, "caught in only {caught} of 200 runs");
+}
+
+#[test]
+fn a_failure_shrinks_from_40_requests_to_a_few() {
+    let mut failures = 0;
+    // Always the same seeds, because with other luck a few could end up a little longer.
+    for seed in 0..200 {
+        let is_wrong = |steps: &[Step], seed: u64| run(seed, COPY, steps).judge().is_err();
+        let steps = random_steps(seed);
+        if !is_wrong(&steps, seed) {
+            continue;
+        }
+        failures += 1;
+        let (small, small_seed) = shrink(&steps, seed, is_wrong);
+        assert!(is_wrong(&small, small_seed), "seed {seed}");
+        assert!(small.len() <= 8, "seed {seed}: {small:#?}");
+    }
+    assert!(failures > 60, "only {failures} failures");
 }
