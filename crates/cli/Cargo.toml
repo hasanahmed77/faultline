@@ -4,6 +4,7 @@ description = "Runs FaultLine simulations from the command line"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [[bin]]

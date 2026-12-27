@@ -1,80 +1,84 @@
 # FaultLine
 
-**[Try it in your browser](https://hasanahmed77.github.io/faultline/):** kill a database server, and see if your money survives.
+**A database that keeps your money when a server dies, and a simulator that tries hard to prove it wrong.**
 
-A replicated database in Rust, and a simulator that tries to make it lose data.
+### [▶ Try it in your browser](https://hasanahmed77.github.io/faultline/)
 
-Every server, network link, disk and clock runs inside one program, driven by one seed. When a run
-fails, the same seed replays exactly the same failure.
+Save some money, kill the server in charge, and see if the money is still there. It takes 15 seconds.
 
-> **Status: early.** The simulator works, and any run can be replayed from its seed. Servers can elect a
-> leader with Raft and replace it when it crashes. Clients can `set` and `get` values, which survive crashes. All of it
-> runs inside the simulator, not on real machines yet.
+[![Five servers in a ring. The leader has crashed, another server has taken over, and the balance of 100 is still there.](docs/images/web.png)](https://hasanahmed77.github.io/faultline/)
+
+## What it is
+
+- **A replicated database, written from scratch in Rust.** Five servers keep the same data. They elect a leader with the
+  [Raft](docs/RAFT.md) algorithm, and "saved" means that more than half of them have it on disk.
+- **A simulator that attacks it.** Servers crash halfway through a write, messages get lost, the network splits. All of it runs in one
+  program from one random seed, so **every failure can be replayed exactly**.
+- **A web page that runs the same Rust code**, compiled to WebAssembly. You can crash servers, go back in time, and share
+  what happened as a link.
+
+FoundationDB and TigerBeetle are tested in this way too. It's called deterministic simulation testing.
+
+## How do we know it works?
+
+| Question | Answer |
+|---|---|
+| Does it lose data? | Hundreds of attacks on every change, and [new ones every night](.github/workflows/nightly.yml). A [judge](docs/JUDGE.md) checks every answer that clients got |
+| Would the tests notice a bug? | We [plant 32 bugs](bugs/), one at a time. The tests catch all 32 |
+| Aren't those bugs that the tests were written for? | Many are. So we also tried 7 real bugs that no test had been written for: 6 were caught, and the seventh now has a test |
+| Has it found real bugs? | Yes, in our own code. [One showed up in about 1 of 2,300 runs](docs/postmortems/01-last-change-left-waiting.md) |
+| What happens when an attack succeeds? | About 200 steps are cut down to the few that cause it |
 
 ## Run it
 
-Needs Rust 1.93 or newer.
-
-Save a value, crash the server that saved it, and read the value back:
+Needs Rust 1.93 or newer. Save a value, crash the server that saved it, and read the value back:
 
 ```bash
 cargo run -- database --seed 48213
 ```
 
 ```text
-  0.000 s  client asks server 0: set balance 100
   1.533 s  server 3 is the LEADER of term 1
-  2.600 s  server 3 has it on disk (1 of 5)
-  2.616 s  server 1 has it on disk (2 of 5)
-  2.642 s  server 4 has it on disk (3 of 5)
-  2.644 s  server 0 has it on disk (4 of 5)
-  2.644 s  server 2 has it on disk (5 of 5)
+  ...
   2.686 s  client is told by server 3: saved (after asking 7 times)
-
   2.686 s  server 3 CRASHED
            still on disk at: server 0, server 1, server 2, server 4
-
-  2.686 s  client asks server 3: get balance
+  ...
   3.914 s  server 4 is the LEADER of term 2
   4.976 s  client is told by server 4: balance is 100 (after asking 7 times)
-
-  4.976 s  server 3 restarted
-
-At the end:
-  server 0: balance = 100
-  server 1: balance = 100
-  server 2: balance = 100
-  server 3: balance = 100
-  server 4: balance = 100
-
-server 3 saved the value and crashed. server 4 took over, and answered: balance is 100.
-That's no accident. "Saved" means that more than half the servers have it, and a server
-without it can't get the votes of more than half to become leader.
-
-To see this run again: faultline database --seed 48213 --loss 5 --servers 5
 ```
 
-The same command prints exactly the same thing every time. `cargo run -- --help` lists the options.
+The same seed prints exactly the same thing every time.
+
+<details>
+<summary>More commands</summary>
 
 ```bash
+cargo run -- --help                # every option
 cargo run -- election --seed 48213 # five servers elect a leader, lose it and elect another
 cargo run -- run --seed 48213      # every message between two servers on a bad network
-cargo run --example ping_pong      # what happens when the link is cut and restored
-cargo run --example event_order    # events coming out in time order
-cargo test                         # every check
+cargo test                         # every Rust test
 scripts/attack.sh 1000000 5        # attack the database with new seeds for 5 minutes
-scripts/plant-bugs.sh              # break the code in 32 ways, and see whether the tests notice
+scripts/plant-bugs.sh              # plant the 32 bugs, and see whether the tests notice
+cd web && npm install && npm run dev # the web page (needs Node 23.6; the first start takes a few minutes)
 ```
 
-In a web page, where you save a balance, crash the leader, watch every message and drag time back (needs Node 23.6 or newer; the first start takes a few minutes):
+</details>
 
-```bash
-cd web && npm install && npm run dev
-```
+## What it isn't
 
-![Five servers in a ring. The leader has crashed, another server has taken over, and the balance of 100 is still there.](docs/images/web.png)
+It's not a database to use for real. The servers run only inside the simulator, not on separate machines. There's one simple kind of data, the log
+on disk is never shortened, and servers can't be added while it runs.
 
-## Find your way around
+## If you have five minutes
+
+1. [How a simulator found a 1-in-2,300 bug](docs/postmortems/01-last-change-left-waiting.md)
+2. [How a file survives a crash in the middle of a write](docs/STORAGE.md)
+3. [The decisions, and what we decided against](docs/DESIGN.md)
+4. [The Raft code](crates/raft/src/lib.rs)
+
+<details>
+<summary>Everything else</summary>
 
 | Path | What it is |
 |---|---|
@@ -99,6 +103,15 @@ cd web && npm install && npm run dev
 | [crates/web](crates/web) | The Rust side of the web page |
 | [web](web) | The web page, in React |
 
-Every night, [a job](.github/workflows/nightly.yml) attacks the database with seeds that were never tried before.
-
 The backlog lives in GitHub issues, and nowhere else.
+
+</details>
+
+## How it was built
+
+By Mustakim Ahmed Hasan with [Claude Code](https://claude.com/claude-code), which wrote the code. The work went in small stories, each with tests and a
+review in its [pull request](https://github.com/hasanahmed77/faultline/pulls?q=is%3Apr+is%3Amerged).
+
+## Licence
+
+[MIT](LICENSE)
