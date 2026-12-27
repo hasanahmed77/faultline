@@ -2,7 +2,7 @@ use super::*;
 
 type Raft = super::Raft<String>;
 type Message = super::Message<String>;
-type Saved = super::Saved<String>;
+type Change = super::Change<String>;
 type LogEntry = super::LogEntry<String>;
 
 const A: NodeId = NodeId(0);
@@ -34,19 +34,20 @@ fn leader() -> Raft {
     server
 }
 
-fn receive(server: &mut Raft, from: NodeId, message: Message) -> Vec<Action<Message, Saved>> {
+fn receive(server: &mut Raft, from: NodeId, message: Message) -> Vec<Action<Message, Change>> {
     server.handle(Event::Received { from, message })
 }
 
-fn save(term: Term, voted_for: Option<NodeId>) -> Action<Message, Saved> {
-    Action::Save(Saved {
+fn save(term: Term, voted_for: Option<NodeId>) -> Action<Message, Change> {
+    Action::Save(Change {
         term,
         voted_for,
-        log: vec![],
+        keep: 0,
+        entries: vec![],
     })
 }
 
-fn send(to: NodeId, message: Message) -> Action<Message, Saved> {
+fn send(to: NodeId, message: Message) -> Action<Message, Change> {
     Action::Send { to, message }
 }
 
@@ -81,11 +82,12 @@ fn entry(term: Term, name: &str) -> LogEntry {
 
 /// Server A in a cluster of three, in the given term, with this log.
 fn server_with(term: Term, log: &[LogEntry]) -> Raft {
-    server().restart(Saved {
+    server().restart(vec![Change {
         term,
         voted_for: None,
-        log: log.to_vec(),
-    })
+        keep: 0,
+        entries: log.to_vec(),
+    }])
 }
 
 /// Makes a server stand for election and win it.
@@ -344,8 +346,12 @@ fn a_server_on_its_own_elects_itself() {
 
 #[test]
 fn a_restarted_server_remembers_its_term_and_vote_but_not_its_role() {
-    let leader = leader();
-    let mut restarted = leader.restart(leader.saved.clone());
+    // Its own vote was saved when it stood for election.
+    let mut saved = server().handle(Event::Woke);
+    let Action::Save(change) = saved.swap_remove(0) else {
+        panic!("a server saves first");
+    };
+    let mut restarted = leader().restart(vec![change]);
 
     assert_eq!(restarted.role(), &Role::Follower { leader: None });
     assert_eq!(restarted.term(), 1);
@@ -385,10 +391,11 @@ fn a_change_is_saved_and_sent_to_every_server() {
 
     let log = vec![entry(1, "a")];
     let message = append(1, at(0, 0), &log, 0);
-    let saved = Saved {
+    let saved = Change {
         term: 1,
         voted_for: Some(A),
-        log,
+        keep: 0,
+        entries: log,
     };
     assert_eq!(
         actions,
@@ -529,4 +536,62 @@ fn a_leader_goes_back_until_it_finds_what_the_other_server_has() {
         receive(&mut server, B, refused),
         vec![send(B, append(2, at(1, 3), &[], 0))]
     );
+}
+
+/// Returns what a server saved in one step.
+fn saved(actions: &[Action<Message, Change>]) -> &Change {
+    match &actions[0] {
+        Action::Save(change) => change,
+        other => panic!("expected a save first, not {other:?}"),
+    }
+}
+
+#[test]
+fn only_what_changed_is_saved() {
+    let mut server = leader();
+    server.handle(Event::Requested("a".to_string()));
+
+    let actions = server.handle(Event::Requested("b".to_string()));
+
+    let change = saved(&actions);
+    assert_eq!(
+        (change.keep, &change.entries[..]),
+        (1, &[entry(1, "b")][..])
+    );
+    let nothing_new = server.handle(Event::Woke);
+    assert!(!nothing_new.iter().any(|a| matches!(a, Action::Save(_))));
+}
+
+#[test]
+fn what_was_saved_gives_the_same_server_back() {
+    let mut server = server();
+    let mut disk = Vec::new();
+    for message in [
+        request_vote(1),
+        append(1, at(0, 0), &[entry(1, "a"), entry(1, "x")], 0),
+        append(1, at(1, 2), &[entry(1, "y")], 0),
+        // A new leader replaces the last two entries by one.
+        append(3, at(1, 1), &[entry(2, "b")], 0),
+        append(3, at(2, 2), &[entry(3, "c")], 0),
+    ] {
+        disk.push(saved(&receive(&mut server, B, message)).clone());
+
+        let restarted = server.restart(disk.clone());
+        assert_eq!(restarted.log(), server.log());
+        assert_eq!(restarted.term(), server.term());
+        assert_eq!(restarted.voted_for(), server.voted_for());
+    }
+    assert_eq!(server.log(), [entry(1, "a"), entry(2, "b"), entry(3, "c")]);
+    assert_eq!((disk[3].keep, disk[3].entries.len()), (1, 1));
+}
+
+#[test]
+fn a_change_survives_being_turned_into_bytes() {
+    let change = Change {
+        term: 7,
+        voted_for: Some(C),
+        keep: 3,
+        entries: vec![entry(6, "a"), entry(7, "")],
+    };
+    assert_eq!(Change::from_bytes(&change.to_bytes()), Some(change));
 }

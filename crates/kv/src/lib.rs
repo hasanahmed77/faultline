@@ -4,6 +4,7 @@
 //! is confirmed. `docs/KV.md` explains why this is safe.
 
 mod client;
+mod encode;
 mod server;
 mod store;
 
@@ -51,8 +52,8 @@ pub enum Message {
     NotLeader { number: u64, leader: Option<NodeId> },
 }
 
-/// What a server keeps on disk. The data itself isn't there, because the log can rebuild it.
-pub type Saved = raft::Saved<Request>;
+/// One record on a server's disk. The data itself isn't there, because the log can rebuild it.
+pub type Saved = raft::Change<Request>;
 
 /// Anyone who takes part in a run.
 #[derive(Debug)]
@@ -87,7 +88,7 @@ impl Node for Member {
     ///
     /// Panics for a client. One that forgot its last number would use it again for something else, and
     /// the servers would take that for a repeat.
-    fn restart(&self, saved: Saved) -> Self {
+    fn restart(&self, saved: Vec<Saved>) -> Self {
         match self {
             Member::Server(server) => Member::Server(server.restart(saved)),
             Member::Client(_) => panic!("a crashed client must come back under a new id"),

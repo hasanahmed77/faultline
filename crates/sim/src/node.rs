@@ -3,6 +3,8 @@
 use std::fmt;
 use std::time::Duration;
 
+use faultline_storage::Encode;
+
 /// Identifies one server in a run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct NodeId(pub u32);
@@ -10,6 +12,16 @@ pub struct NodeId(pub u32);
 impl fmt::Display for NodeId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "server {}", self.0)
+    }
+}
+
+impl Encode for NodeId {
+    fn encode(&self, out: &mut Vec<u8>) {
+        self.0.encode(out);
+    }
+
+    fn decode(input: &mut &[u8]) -> Option<Self> {
+        u32::decode(input).map(Self)
     }
 }
 
@@ -28,10 +40,11 @@ pub enum Event<M, R = ()> {
 
 /// Something a node wants done. The simulator decides whether and when it really happens.
 ///
-/// Actions are carried out in order, and a crash can come between any two of them.
+/// Actions are carried out in order. A crash can come between any two of them, or halfway through a save.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action<M, S = ()> {
-    /// Write this to disk, replacing what was saved before. It survives a crash.
+    /// Add this to the end of the node's log on disk, and wait until it's safe there. Later actions happen
+    /// only once it is.
     Save(S),
     /// Send a message. It may arrive late, or never.
     Send { to: NodeId, message: M },
@@ -55,8 +68,8 @@ pub trait Node {
     /// What clients can ask of a node. Use `()` if they can't ask for anything.
     type Request: Clone + fmt::Debug;
 
-    /// What a node keeps on disk. The default is an empty disk.
-    type Saved: Clone + fmt::Debug + Default;
+    /// One record in the log that a node keeps on disk. Use `()` if it saves nothing.
+    type Saved: Clone + fmt::Debug + Encode;
 
     /// Reacts to one event and returns what the node wants done, in order.
     fn handle(
@@ -64,6 +77,7 @@ pub trait Node {
         event: Event<Self::Message, Self::Request>,
     ) -> Vec<Action<Self::Message, Self::Saved>>;
 
-    /// Returns this node as it is after a crash: everything forgotten except what was saved.
-    fn restart(&self, saved: Self::Saved) -> Self;
+    /// Returns this node as it is after a crash. It has forgotten everything, and must work out its state
+    /// from the records that it had saved, oldest first.
+    fn restart(&self, saved: Vec<Self::Saved>) -> Self;
 }

@@ -60,7 +60,7 @@ impl Server {
     }
 
     /// Goes back to an empty store. It fills up again as Raft learns which entries are confirmed.
-    pub(crate) fn restart(&self, saved: Saved) -> Self {
+    pub(crate) fn restart(&self, saved: Vec<Saved>) -> Self {
         Self::new(self.raft.restart(saved))
     }
 

@@ -78,7 +78,7 @@ impl Node for PingPong {
         }
     }
 
-    fn restart(&self, (): ()) -> Self {
+    fn restart(&self, _: Vec<()>) -> Self {
         Self::new(self.peer)
     }
 }

@@ -17,6 +17,7 @@ version = "0.1.0"
 dependencies = [
  "faultline-raft",
  "faultline-sim",
+ "faultline-storage",
 ]
 
 [[package]]
@@ -24,11 +25,15 @@ name = "faultline-raft"
 version = "0.1.0"
 dependencies = [
  "faultline-sim",
+ "faultline-storage",
 ]
 
 [[package]]
 name = "faultline-sim"
 version = "0.1.0"
+dependencies = [
+ "faultline-storage",
+]
 
 [[package]]
 name = "faultline-storage"
