@@ -2,7 +2,7 @@
 
 use faultline_storage::Encode;
 
-use crate::{Operation, Request};
+use crate::{Command, Operation, Request};
 
 const SET: u8 = 0;
 const GET: u8 = 1;
@@ -52,13 +52,36 @@ impl Encode for Request {
     }
 }
 
+const REQUEST: u8 = 0;
+const NEW_LEADER: u8 = 1;
+
+impl Encode for Command {
+    fn encode(&self, out: &mut Vec<u8>) {
+        match self {
+            Command::Request(request) => {
+                REQUEST.encode(out);
+                request.encode(out);
+            }
+            Command::NewLeader => NEW_LEADER.encode(out),
+        }
+    }
+
+    fn decode(input: &mut &[u8]) -> Option<Self> {
+        match u8::decode(input)? {
+            REQUEST => Request::decode(input).map(Command::Request),
+            NEW_LEADER => Some(Command::NewLeader),
+            _ => None,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use faultline_sim::node::NodeId;
 
     #[test]
-    fn requests_come_back_the_same() {
+    fn commands_come_back_the_same() {
         let (key, value) = ("balance".to_string(), "100".to_string());
         for operation in [
             Operation::Set {
@@ -72,8 +95,12 @@ mod tests {
                 number: 42,
                 operation,
             };
-            assert_eq!(Request::from_bytes(&request.to_bytes()), Some(request));
+            let command = Command::Request(request);
+            assert_eq!(Command::from_bytes(&command.to_bytes()), Some(command));
         }
+        let blank = Command::NewLeader;
+        assert_eq!(Command::from_bytes(&blank.to_bytes()), Some(blank));
         assert_eq!(Operation::from_bytes(&[2]), None);
+        assert_eq!(Command::from_bytes(&[2]), None);
     }
 }

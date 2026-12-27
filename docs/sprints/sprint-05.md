@@ -15,8 +15,14 @@ synced.
 
 ## Review
 
-_Filled in at the end: what was shown, and what was learned._
+**Goal met.** Servers keep their data in a write-ahead log, on a disk that can stop a write halfway. The attacks crash servers
+in the middle of thousands of saves, and no confirmed change was lost. All three stories are done, 12 points.
+
+The first run with new seeds found [a real bug](../postmortems/01-last-change-left-waiting.md) that had been on `main` since
+Sprint 4. It could delay the last change on some servers, and lost nothing.
 
 ## Retrospective
 
-_Keep one thing, change one thing, try one thing._
+- **Keep:** counting what the attacks really do. Only 762 crashes came in the middle of a save until we looked.
+- **Change:** when a document says that a known step of the paper isn't needed, a test has to show it.
+- **Try:** look at the nightly result before starting a story.

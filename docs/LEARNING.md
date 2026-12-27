@@ -407,3 +407,17 @@ with their files. Bank accounts work this way too: the balance is the sum of the
 
 **All or nothing:** things that belong together go in one record, so a crash can't separate them. It's the idea behind a
 database transaction.
+
+## FL-403: runs every night
+
+**Environment variables** are read with `std::env::var`, which returns a `Result`, because the variable may not be there. In Node,
+`process.env.X` gives `undefined` instead.
+
+### The systems ideas
+
+**Scheduled jobs:** a GitHub Actions workflow can start at a set time instead of on a push. This is `cron`, as on any server.
+
+**Fixed seeds and new seeds do different jobs.** Fixed ones give every pull request the same fair test. New ones find what nobody
+has seen. Mixing them makes pull requests fail for reasons that have nothing to do with them.
+
+**A postmortem** describes a failure without blaming anyone: what happened, why nothing stopped it, and what changed.

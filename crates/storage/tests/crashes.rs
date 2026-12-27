@@ -2,12 +2,13 @@
 
 use faultline_sim::disk::File;
 use faultline_sim::rng::Rng;
+use faultline_sim::seeds::seeds;
 use faultline_storage::Wal;
 
 #[test]
 fn synced_records_survive_any_number_of_crashes() {
     let (mut survived, mut dropped, mut cut_off) = (0, 0, 0);
-    for seed in 0..2_000 {
+    for seed in seeds(0..2_000) {
         let mut rng = Rng::new(seed);
         let mut file = File::default();
         let mut wal = Wal::default();

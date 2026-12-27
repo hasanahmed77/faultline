@@ -5,6 +5,7 @@ use std::time::Duration;
 use faultline_sim::network::NetworkConfig;
 use faultline_sim::node::NodeId;
 use faultline_sim::rng::Rng;
+use faultline_sim::seeds::seeds;
 
 use crate::checked::{Checked, Command, Raft, healthy, seconds};
 
@@ -20,7 +21,7 @@ fn confirmed_by(server: &Raft) -> Vec<Command> {
 
 #[test]
 fn every_server_gets_every_change_in_the_same_order() {
-    for seed in 0..50 {
+    for seed in seeds(0..50) {
         for size in [1, 2, 3, 5, 7] {
             let mut cluster = Checked::new(seed, size, healthy());
             cluster.run_until(seconds(20));
@@ -45,7 +46,7 @@ fn every_server_gets_every_change_in_the_same_order() {
 
 #[test]
 fn a_server_that_was_down_catches_up() {
-    for seed in 0..50 {
+    for seed in seeds(0..50) {
         let mut cluster = Checked::new(seed, 3, healthy());
         cluster.run_until(seconds(20));
         let leader = cluster.agreed_leader().expect("a leader");
@@ -68,7 +69,7 @@ fn a_server_that_was_down_catches_up() {
 
 #[test]
 fn a_change_that_was_never_confirmed_gives_way_to_a_confirmed_one() {
-    for seed in 0..50 {
+    for seed in seeds(0..50) {
         let mut cluster = Checked::new(seed, 5, healthy());
         cluster.run_until(seconds(20));
         let old = cluster.agreed_leader().expect("a leader");
@@ -107,7 +108,7 @@ fn no_confirmed_change_is_lost_through_random_faults() {
     let mut confirmed = 0;
     let mut confirmed_by_two_leaders = 0;
     let mut given_up = 0;
-    for seed in 0..1_000 {
+    for seed in seeds(0..1_000) {
         let mut choices = Rng::new(seed);
         let size = 3 + choices.below(3) as u32;
         let config = NetworkConfig {
@@ -183,7 +184,7 @@ fn no_confirmed_change_is_lost_through_random_faults() {
 #[test]
 fn no_confirmed_change_is_lost_when_every_leader_soon_fails() {
     let mut confirmed = 0;
-    for seed in 0..1_000 {
+    for seed in seeds(0..1_000) {
         let mut choices = Rng::new(seed);
         let config = NetworkConfig {
             min_delay: Duration::ZERO,

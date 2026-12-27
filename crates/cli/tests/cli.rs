@@ -174,14 +174,16 @@ fn a_saved_value_can_be_read_after_the_server_that_saved_it_crashes() {
         assert_eq!(moment(story, "CRASHED").1, first, "{story}");
         assert_eq!(moment(story, "restarted").1, first, "{story}");
 
-        // Saved means on 3 of 5, so at least 2 are left, and only one of those can take over.
+        // Saved means on 3 of 5, so at least 2 are left, and the next leader must be one of those. It can
+        // then copy the value to others, so a leader after that may be anyone.
         let (_, survivors) = after.split_once("still on disk at: ").unwrap();
         let survivors = survivors.lines().next().unwrap();
         assert!(survivors.matches("server").count() >= 2, "{story}");
         assert!(!survivors.contains(first), "{story}");
         let (_, second) = after.split_once("client is told by ").unwrap();
         assert!(second["server 0".len()..].starts_with(": balance is 100"));
-        assert!(survivors.contains(&second[.."server 0".len()]), "{story}");
+        let (_, next_leader) = moment(after, "is the LEADER");
+        assert!(survivors.contains(next_leader), "{story}");
 
         if loss == 0 {
             assert_eq!(story.matches(": balance = 100").count(), 5, "{story}");

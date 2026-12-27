@@ -153,6 +153,13 @@ we did before, but the work grows with the log.
 types and is easy to follow. It has no version number in it, so a change to the format can't read old files. That has to
 change before anyone keeps real data in it.
 
+**The database adds the blank entry of a new leader, not Raft (FL-403).** Many versions of Raft do it themselves. Here, Raft
+would then need an entry that isn't a change, and every user of its log would have to skip it. The database has its
+own type for what goes in the log, so one more kind costs little.
+
+**New seeds run at night, and pull requests keep fixed ones (FL-403).** A pull request should fail only because of its own
+change. New seeds could make it fail because of an old bug.
+
 ## Open
 
 None right now.

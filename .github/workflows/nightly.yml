@@ -1,0 +1,25 @@
+name: Nightly attack
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: How long to run
+        default: "45"
+
+permissions:
+  contents: read
+
+jobs:
+  attack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup show active-toolchain || rustup toolchain install
+      # The run number goes up every time, so no two nights use the same seeds.
+      - run: scripts/attack.sh "$((GITHUB_RUN_NUMBER * 1000000000))" "$MINUTES"
+        env:
+          MINUTES: ${{ inputs.minutes || '45' }}

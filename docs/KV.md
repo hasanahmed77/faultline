@@ -13,7 +13,7 @@ that never fails**, however many servers crash behind it. The usual name for thi
 4. The leader sends the answer.
 5. A client that hears nothing for 500 ms sends the same request to the next server.
 
-## The three traps
+## The traps
 
 **Answering too early.** A leader that answers before the entry is confirmed can crash, and the change is gone after
 the client was told "saved".
@@ -27,8 +27,9 @@ log may then hold the request twice. Each request has the client's id and a numb
 number and answer of each client. A repeat gets the same answer, and changes nothing. Without this, a late repeat of
 `set x old` would undo a `set x new` that came in between.
 
-A new leader can't confirm changes from earlier terms until it has one from its own. Nothing special is needed for
-that, because the client that is still waiting asks again, and that is a new entry.
+**A new leader and old changes.** A leader can confirm changes from earlier terms only along with one of its own. If no client
+asks for anything, that could take forever, so every new leader starts by adding a blank entry. We first left this out, and
+[a postmortem](postmortems/01-last-change-left-waiting.md) tells how it was found.
 
 ## How it's checked
 
