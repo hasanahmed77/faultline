@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 
 import { follow, type Progress } from "./guide.ts";
+import { begin, type Start } from "./start.ts";
 import { isOnItsWay, look, type Message, pace, type View } from "./view.ts";
-import { Cluster, State } from "./wasm/faultline_web.js";
+import { type Cluster, State } from "./wasm/faultline_web.js";
 
 export const SERVERS = 5;
 const LOSS_PERCENT = 5;
@@ -20,28 +21,30 @@ export type LogLine = { key: number; seconds: number; server: number | undefined
  *
  * @param speed 1 is real time, and 0 stands still. "auto" slows down when there's something to see.
  */
-export function useCluster(seed: number, speed: number | "auto") {
+export function useCluster(start: Start, speed: number | "auto") {
   const cluster = useRef<Cluster>(null);
   const currentSpeed = useRef(speed);
   /** Where the visitor wants to go in time, until the next frame takes them there. */
   const target = useRef<number>(null);
-  const [run, setRun] = useState(0);
   const [view, setView] = useState<View>();
   const [log, setLog] = useState<LogLine[]>([]);
   /** How far the visitor got with the guide. */
   const [progress, setProgress] = useState<Progress>(0);
+  /** What's wrong with the link that this run came from. */
+  const [problem, setProblem] = useState<string>();
 
   useEffect(() => {
     currentSpeed.current = speed;
   }, [speed]);
 
   useEffect(() => {
-    const mine = new Cluster(seed, SERVERS, LOSS_PERCENT);
+    const { cluster: mine, problem } = begin(start, SERVERS, LOSS_PERCENT);
     cluster.current = mine;
     target.current = null;
     setView(look(mine, SERVERS, []));
     setLog([]);
     setProgress(0);
+    setProblem(problem);
 
     let steps: Progress = 0;
     // Messages also go to the visitor, who is no server and can't crash.
@@ -93,12 +96,13 @@ export function useCluster(seed: number, speed: number | "auto") {
       // Memory on the Rust side isn't garbage collected.
       mine.free();
     };
-  }, [seed, run]);
+  }, [start]);
 
   return {
     view,
     log,
     progress,
+    problem,
     crash: (server: number) => cluster.current?.crash(server),
     restart: (server: number) => cluster.current?.restart(server),
     cutOff: (server: number) => cluster.current?.cutOff(server),
@@ -111,6 +115,6 @@ export function useCluster(seed: number, speed: number | "auto") {
     },
     save: (balance: string) => cluster.current?.save(balance),
     read: () => cluster.current?.read(),
-    startAgain: () => setRun((run) => run + 1),
+    link: () => cluster.current?.link(),
   };
 }

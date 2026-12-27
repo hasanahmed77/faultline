@@ -448,3 +448,104 @@ fn news_says_what_it_is_about() {
     // The first server to crash was only a follower.
     assert_eq!(topics, [Topic::Saved, Topic::LeaderCrashed, Topic::Balance]);
 }
+
+#[test]
+fn a_link_repeats_the_whole_run() {
+    for seed in seeds(0..300) {
+        let mut rng = Rng::new(seed);
+        let mut cluster = Cluster::new(seed as u32, SERVERS, 5);
+        for _ in 0..10 {
+            wander(&mut cluster, &mut rng);
+        }
+        let news = cluster.take_news();
+        let link = cluster.link().expect("short enough");
+
+        let mut opened = Cluster::open(&link, SERVERS, 5).expect("a good link");
+        assert!(opened.is_exact(), "seed {seed}");
+        assert_eq!((opened.seconds(), opened.end()), (0.0, cluster.end()));
+        opened.advance((cluster.end() * 1e6).round() as u32);
+        assert_eq!(everything(&opened), everything(&cluster), "seed {seed}");
+        assert_eq!(opened.take_news(), news, "seed {seed}");
+
+        // Going back in time doesn't make the link any shorter.
+        opened.seek(1.0);
+        assert_eq!(opened.link(), Some(link));
+    }
+}
+
+#[test]
+fn a_link_from_another_version_is_noticed() {
+    let mut cluster = Cluster::new(1, SERVERS, 5);
+    cluster.advance(3 * SECOND);
+    let link = cluster.link().expect("short enough");
+    // The same link with another network, as if someone had changed the code.
+    let opened = Cluster::open(&link, SERVERS, 30).expect("a good link");
+    assert!(!opened.is_exact());
+}
+
+#[test]
+fn damaged_links_are_refused() {
+    let good = "1.500s100.600c3.900.abc";
+    assert!(Cluster::open(good, SERVERS, 5).is_some());
+    let too_many = format!("1{}.900.abc", ".500r".repeat(301));
+    for bad in [
+        "",
+        "1",
+        "1.900",
+        "x.900.abc",
+        "-1.900.abc",
+        "4294967296.900.abc",
+        "1.500c5.900.abc",
+        "1.500c.900.abc",
+        "1.500z1.900.abc",
+        "1.500r1.900.abc",
+        "1.s100.900.abc",
+        "1.500s.900.abc",
+        "1.500s1234567.900.abc",
+        "1.500s1é.900.abc",
+        "1.500é.900.abc",
+        "1.600r.500r.900.abc",
+        "1.901r.900.abc",
+        "1.3600000001.abc",
+        "1.99999999999999999999999.abc",
+        too_many.as_str(),
+    ] {
+        assert!(Cluster::open(bad, SERVERS, 5).is_none(), "{bad}");
+    }
+}
+
+#[test]
+fn no_link_can_crash_the_page() {
+    let characters: Vec<char> = "0123456789.srcuxo-é".chars().collect();
+    let mut opened = 0;
+    for seed in seeds(0..3000) {
+        let mut rng = Rng::new(seed);
+        let mut link: Vec<char> = "7.500000s100.600000c3.700000x1.900000r.2000000.abc"
+            .chars()
+            .collect();
+        for _ in 0..=rng.below(3) {
+            let place = rng.below(link.len() as u64) as usize;
+            link[place] = characters[rng.below(characters.len() as u64) as usize];
+        }
+        let link: String = link.into_iter().collect();
+        if let Some(mut cluster) = Cluster::open(&link, SERVERS, 5) {
+            cluster.advance(3 * SECOND);
+            opened += 1;
+        }
+    }
+    // Some changes only make another good link, so both ways were tried.
+    assert!((100..2900).contains(&opened), "{opened}");
+}
+
+#[test]
+fn a_run_that_does_not_fit_has_no_link() {
+    let mut cluster = Cluster::new(1, SERVERS, 5);
+    cluster.save("1.5".to_string());
+    assert_eq!(cluster.link(), None);
+
+    let mut cluster = Cluster::new(1, SERVERS, 5);
+    for _ in 0..301 {
+        cluster.read();
+    }
+    assert_eq!(cluster.link(), None);
+}

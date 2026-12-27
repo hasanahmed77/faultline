@@ -549,3 +549,20 @@ gives the right step again.
 
 **Usability test:** give the page to someone who hasn't seen it, say nothing, and watch where they get stuck. The people who built it can't do
 this themselves, because they already know what everything means.
+
+## FL-604: a run as a link, and publishing
+
+**`is_none_or`:** true if there's nothing, or if what's there passes a test. Like `x === undefined || test(x)`.
+
+**`collect::<Option<Vec<_>>>()`:** turns a list of "maybe" values into "maybe a list". One missing value makes the whole result missing, as
+`Promise.all` fails when one promise does.
+
+### The systems ideas
+
+**Continuous deployment:** every change that passes the checks goes live by itself. Vercel does this for a Next.js app. Ours is a job in GitHub
+Actions that waits for the other two.
+
+**Untrusted input:** whatever comes from outside, such as an address, a form or a file, can be wrong on purpose. Check it once, where it
+enters, and turn it into a type that can only hold valid values. In TypeScript, `zod` does this.
+
+**Why does a run fit in a link?** Because it's the causes and not the results: thousands of messages follow from one seed and a few clicks.

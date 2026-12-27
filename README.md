@@ -1,5 +1,7 @@
 # FaultLine
 
+**[Try it in your browser](https://hasanahmed77.github.io/faultline/):** kill a database server, and see if your money survives.
+
 A replicated database in Rust, and a simulator that tries to make it lose data.
 
 Every server, network link, disk and clock runs inside one program, driven by one seed. When a run

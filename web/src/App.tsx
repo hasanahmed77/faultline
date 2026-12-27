@@ -1,14 +1,14 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 
 import { advise } from "./guide.ts";
 import { Guide } from "./Guide.tsx";
 import { Legend } from "./Message.tsx";
 import { Ring } from "./Ring.tsx";
+import { hashOf, type Start, startOf } from "./start.ts";
 import { useCluster } from "./useCluster.ts";
 import { leaderOf, type Server, summary } from "./view.ts";
 import { State } from "./wasm/faultline_web.js";
 
-const FIRST_SEED = 48213;
 const SPEEDS: { name: string; value: number | "auto" }[] = [
   { name: "Slow when it matters", value: "auto" },
   { name: "Normal", value: 1 },
@@ -16,13 +16,54 @@ const SPEEDS: { name: string; value: number | "auto" }[] = [
 ];
 
 export function App() {
-  const [seed, setSeed] = useState(FIRST_SEED);
+  const [start, setStart] = useState(() => startOf(location.hash));
+  const [shared, setShared] = useState("");
   const [speed, setSpeed] = useState<number | "auto">("auto");
   const [paused, setPaused] = useState(false);
   const [balance, setBalance] = useState("100");
   const [cuts, setCuts] = useState(false);
-  const { view, log, progress, crash, restart, cutOff, reconnect, seek, save, read, startAgain } = useCluster(seed, paused ? 0 : speed);
+  const { view, log, progress, problem, crash, restart, cutOff, reconnect, seek, save, read, link } = useCluster(
+    start,
+    paused ? 0 : speed,
+  );
+
+  useEffect(() => {
+    // Someone opened another link in the same tab.
+    const open = () => begin(startOf(location.hash));
+    addEventListener("hashchange", open);
+    return () => removeEventListener("hashchange", open);
+  }, []);
+
   if (!view) return null;
+  const { seed } = view;
+
+  function begin(start: Start) {
+    setStart(start);
+    setPaused(false);
+    setShared("");
+  }
+
+  /** Starts a run that has nothing to do with the link in the address, if there is one. */
+  function beginNew(seed: number) {
+    history.replaceState(null, "", location.pathname);
+    begin({ seed });
+  }
+
+  async function share() {
+    const run = link();
+    if (!run) {
+      setShared("This run is too long for a link. Start over and make it shorter.");
+      return;
+    }
+    // Also in the address bar, for browsers that don't let a page copy.
+    history.replaceState(null, "", hashOf(run));
+    try {
+      await navigator.clipboard.writeText(location.href);
+      setShared("Link copied. Whoever opens it sees exactly what you did.");
+    } catch {
+      setShared("Copy the link from the address bar. Whoever opens it sees exactly what you did.");
+    }
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -44,7 +85,7 @@ export function App() {
     seek(seconds);
   }
 
-  const { text, next } = advise(progress, { hasLeader: leaderOf(view) !== undefined, isWaiting: view.isWaiting });
+  const { text, next } = advise(progress, { hasLeader: leaderOf(view) !== undefined, isWaiting: view.isWaiting, isReplay: view.seconds < view.end });
 
   return (
     <>
@@ -55,6 +96,11 @@ export function App() {
 
       <main>
         <section className="stage" aria-label="The servers">
+          {problem && (
+            <p className="problem" role="alert">
+              {problem}
+            </p>
+          )}
           <Guide progress={progress} text={text} />
           <Ring view={view} action={action} pointAtLeader={next === "leader" && !cuts} />
           <p className="summary" role="status" aria-label="The cluster">
@@ -87,10 +133,16 @@ export function App() {
             <button type="button" onClick={() => setPaused(!paused)}>
               {paused ? "Play" : "Pause"}
             </button>
-            <button type="button" onClick={startAgain}>
+            <button type="button" onClick={() => beginNew(seed)}>
               Start over
             </button>
+            <button type="button" onClick={share}>
+              Copy link
+            </button>
           </div>
+          <p className="shared" role="status" aria-label="The link">
+            {shared}
+          </p>
           <Legend />
 
           <details>
@@ -135,7 +187,7 @@ export function App() {
               ))}
             </fieldset>
             <div className="controls">
-              <button type="button" onClick={() => setSeed(Math.floor(Math.random() * 1_000_000))}>
+              <button type="button" onClick={() => beginNew(Math.floor(Math.random() * 1_000_000))}>
                 New run
               </button>
             </div>
