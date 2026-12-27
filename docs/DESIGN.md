@@ -160,6 +160,12 @@ own type for what goes in the log, so one more kind costs little.
 **New seeds run at night, and pull requests keep fixed ones (FL-403).** A pull request should fail only because of its own
 change. New seeds could make it fail because of an old bug.
 
+**The judge knows only what clients saw (FL-501).** It doesn't depend on our database, so it can judge others too. We kept the
+older check that reads the servers' logs, because it also notices bugs before they reach a client.
+
+**Histories use the order of events, not times (FL-501).** A client sends its next request at the very moment it gets an answer.
+By the clock those two overlap, and the judge would excuse some wrong answers.
+
 ## Open
 
 None right now.

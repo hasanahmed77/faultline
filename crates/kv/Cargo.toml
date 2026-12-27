@@ -11,5 +11,8 @@ faultline-raft = { path = "../raft" }
 faultline-sim = { path = "../sim" }
 faultline-storage = { path = "../storage" }
 
+[dev-dependencies]
+faultline-judge = { path = "../judge" }
+
 [lints]
 workspace = true

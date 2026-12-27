@@ -1,9 +1,10 @@
 //! Uses the whole database as clients do, while servers crash and messages are lost.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::time::Duration;
 
+use faultline_judge::{self as judge, Call, History};
 use faultline_kv::{Answer, Client, Command, Member, Message, Operation, Server, Store, cluster};
 use faultline_sim::network::NetworkConfig;
 use faultline_sim::node::{Event, NodeId};
@@ -248,6 +249,12 @@ fn attack(usual: Range<u64>) {
         // Give the last changes time to reach every server.
         database.run_for(seconds(20));
 
+        // First only what the clients saw, and then also what's inside the servers.
+        let history = history(&database);
+        assert_eq!(history.operations().len(), 40 * clients as usize);
+        if let Err(violation) = history.judge() {
+            panic!("seed {seed}: {violation}");
+        }
         let (answered, repeats) = check_history(seed, &database);
         assert_eq!(answered, 40 * clients as usize, "seed {seed}");
         finished += answered;
@@ -272,6 +279,46 @@ fn clients_always_see_one_consistent_history_part_2() {
 #[test]
 fn clients_always_see_one_consistent_history_part_3() {
     attack(400..600);
+}
+
+/// Collects what the clients saw. An operation begins when it's first sent, and repeats don't count.
+fn history(database: &Database) -> History {
+    let mut history = History::default();
+    let mut ids = BTreeMap::new();
+    let mut answered = BTreeSet::new();
+    for entry in database.simulation.trace() {
+        match &entry.record {
+            Record::Sent {
+                from,
+                message: Message::Request(request),
+                ..
+            } => {
+                ids.entry((*from, request.number)).or_insert_with(|| {
+                    let (key, call) = match &request.operation {
+                        Operation::Set { key, value } => (key, Call::Set(value.clone())),
+                        Operation::Get { key } => (key, Call::Get),
+                    };
+                    history.begin(from.0, key, call)
+                });
+            }
+            Record::Handled {
+                node,
+                event:
+                    Event::Received {
+                        message: Message::Answer { number, answer },
+                        ..
+                    },
+            } if answered.insert((*node, *number)) => {
+                let answer = match answer {
+                    Answer::Saved => judge::Answer::Saved,
+                    Answer::Value(value) => judge::Answer::Value(value.clone()),
+                };
+                history.finish(ids[&(*node, *number)], answer);
+            }
+            _ => {}
+        }
+    }
+    history
 }
 
 /// Checks everything that clients saw against the order in the servers' logs:
