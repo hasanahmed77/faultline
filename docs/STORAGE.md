@@ -68,7 +68,9 @@ a server votes twice.
 ## Rules for the caller
 
 1. Sync each record before adding the next, and before telling anyone that it's safe.
-2. After opening, cut the file at the end of the last good record before adding to it.
+2. After opening, cut the file at the end of the last good record, and **sync the cut** before adding to it. Otherwise, a second
+   crash can mix the dropped bytes with the new ones and bring the dropped record back
+   ([postmortem 2](postmortems/02-dropped-record-came-back.md)). The simulator's disk refuses to add anything before that sync.
 
 ## What it can't notice
 

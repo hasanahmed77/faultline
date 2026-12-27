@@ -47,7 +47,8 @@ impl Wal {
     /// Reads every whole record in a file.
     ///
     /// A crash may have left part of a record at the end. It was never synced, so it is dropped. The caller
-    /// must cut the file at [`Wal::end`] before adding to it.
+    /// must cut the file at [`Wal::end`] **and sync it** before adding to it. Otherwise, another crash could mix
+    /// what was dropped with the next record, and the dropped one could come back.
     ///
     /// # Errors
     ///

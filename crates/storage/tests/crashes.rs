@@ -27,26 +27,35 @@ fn synced_records_survive_any_number_of_crashes() {
             file.append(&wal.add(&unsafe_record));
             file.crash(&mut rng);
 
-            let opened = Wal::open(file.contents()).unwrap_or_else(|error| {
-                panic!("seed {seed}: a crash was taken for damage: {error}")
-            });
-            if opened.records.len() > safe.len() {
-                // It got to the disk after all. That's fine, as long as it's whole.
-                safe.push(unsafe_record);
+            let mut is_safe = false;
+            loop {
+                let opened = Wal::open(file.contents()).unwrap_or_else(|error| {
+                    panic!("seed {seed}: a crash was taken for damage: {error}")
+                });
+                if !is_safe && opened.records.len() > safe.len() {
+                    // It got to the disk after all. That's fine, as long as it's whole.
+                    safe.push(unsafe_record.clone());
+                    is_safe = true;
+                }
+                assert!(opened.records == safe, "seed {seed}: the records differ");
+
+                wal = opened.wal;
+                if file.contents().len() > wal.end() {
+                    cut_off += 1;
+                    file.truncate(wal.end());
+                    // The power can fail during the clean-up too.
+                    if rng.chance(50) {
+                        file.crash(&mut rng);
+                        continue;
+                    }
+                    file.sync();
+                }
+                break;
+            }
+            if is_safe {
                 survived += 1;
             } else {
                 dropped += 1;
-            }
-            assert!(opened.records == safe, "seed {seed}: the records differ");
-
-            wal = opened.wal;
-            if file.contents().len() > wal.end() {
-                cut_off += 1;
-                file.truncate(wal.end());
-                // The clean-up can be interrupted too, so it isn't always synced before the next write.
-                if rng.chance(50) {
-                    file.sync();
-                }
             }
         }
     }
